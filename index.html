@@ -1,0 +1,2880 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NSE Live OI Tracker — Datewise &amp; 5-Min Open Interest Dashboard</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
+    :root {
+      color-scheme: dark;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #090d16;
+      color: #e2e8f0;
+      overflow-x: hidden;
+    }
+
+    .font-mono-num {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .glass-card {
+      background: linear-gradient(180deg, rgba(17, 24, 39, 0.92) 0%, rgba(13, 19, 32, 0.96) 100%);
+      border: 1px solid rgba(51, 65, 85, 0.55);
+      box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.65);
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .live-dot {
+      animation: pulseDot 1.6s infinite ease-in-out;
+    }
+
+    select option {
+      background-color: #0f172a;
+      color: #e2e8f0;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-sky-500/30 selection:text-sky-200">
+  <!-- Top Navigation & Control Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-[#090d16]/95 backdrop-blur-md">
+    <div class="mx-auto max-w-7xl px-3 sm:px-6 py-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <!-- Brand -->
+        <div class="flex items-center gap-2.5">
+          <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500/20 to-sky-500/20 border border-emerald-500/30">
+            <svg class="h-5 w-5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+              <polyline points="16 7 22 7 22 13"></polyline>
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">NSE OI Tracker</h1>
+              <span id="statusBadge" class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300 border border-emerald-500/30">
+                <span id="statusDot" class="h-1.5 w-1.5 rounded-full bg-emerald-400 live-dot"></span>
+                <span id="statusText">DEMO LIVE</span>
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-400 hidden sm:block">5-Min Open Interest Difference &amp; Datewise Option Chain Analytics</p>
+          </div>
+        </div>
+
+        <!-- Controls Row -->
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Symbol Selector -->
+          <div class="flex items-center rounded-lg bg-slate-900 border border-slate-700/80 px-2.5 py-1.5">
+            <span class="text-[11px] font-medium text-slate-400 mr-1.5">INDEX</span>
+            <select id="symbolSelect" aria-label="Select NSE Index" class="bg-transparent text-xs sm:text-sm font-semibold text-white focus:outline-none cursor-pointer">
+              <option value="NIFTY">NIFTY 50</option>
+              <option value="BANKNIFTY">BANKNIFTY</option>
+              <option value="FINNIFTY">FINNIFTY</option>
+              <option value="MIDCPNIFTY">MIDCPNIFTY</option>
+            </select>
+          </div>
+
+          <!-- Datewise Selector -->
+          <div class="flex items-center rounded-lg bg-slate-900 border border-slate-700/80">
+            <button id="prevDateBtn" type="button" title="Previous trading date" class="px-2 py-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-l-lg transition">
+              <i data-lucide="chevron-left" class="h-4 w-4"></i>
+            </button>
+            <select id="dateSelect" aria-label="Select Trading Date" class="bg-transparent px-1.5 py-1.5 text-xs sm:text-sm font-mono-num font-medium text-sky-300 focus:outline-none cursor-pointer"></select>
+            <button id="nextDateBtn" type="button" title="Next trading date" class="px-2 py-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-r-lg transition">
+              <i data-lucide="chevron-right" class="h-4 w-4"></i>
+            </button>
+          </div>
+
+          <!-- Expiry Selector -->
+          <div class="hidden md:flex items-center rounded-lg bg-slate-900 border border-slate-700/80 px-2.5 py-1.5">
+            <span class="text-[11px] font-medium text-slate-400 mr-1.5">EXP</span>
+            <select id="expirySelect" aria-label="Select Expiry Date" class="bg-transparent text-xs font-mono-num font-medium text-slate-200 focus:outline-none cursor-pointer"></select>
+          </div>
+
+          <!-- Interval Selector (3m / 5m) -->
+          <div class="inline-flex items-center rounded-lg bg-slate-900 p-0.5 border border-slate-700/80 text-xs" role="group" aria-label="Time interval">
+            <button type="button" data-interval="3" class="intv-btn rounded-md px-2 py-1 font-mono-num font-semibold text-slate-400 hover:text-white transition">3m</button>
+            <button type="button" data-interval="5" class="intv-btn rounded-md px-2 py-1 font-mono-num font-semibold bg-sky-500/25 text-sky-300 transition">5m</button>
+          </div>
+
+          <!-- Live Play / Pause + Step -->
+          <div class="flex items-center gap-1">
+            <button id="toggleLiveBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 px-2.5 py-1.5 text-xs font-semibold text-emerald-300 transition">
+              <i id="toggleLiveIcon" data-lucide="pause" class="h-3.5 w-3.5"></i>
+              <span id="toggleLiveLabel">Pause</span>
+            </button>
+            <button id="step5mBtn" type="button" title="Append next interval snapshot" class="inline-flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition">
+              <i data-lucide="fast-forward" class="h-3.5 w-3.5 text-sky-400"></i>
+              <span id="stepBtnLabel" class="hidden sm:inline">+5m</span>
+            </button>
+          </div>
+
+          <!-- GitHub / Data Setup Button -->
+          <button id="openSetupBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 px-3 py-1.5 text-xs font-semibold text-sky-300 transition">
+            <i data-lucide="github" class="h-3.5 w-3.5"></i>
+            <span>GitHub Live Setup</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="mx-auto max-w-7xl px-3 sm:px-6 py-5 space-y-5">
+    <!-- Data Source Notice Banner -->
+    <div id="sourceBanner" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-2.5 text-xs text-slate-300">
+      <div class="flex items-center gap-2">
+        <i data-lucide="info" class="h-4 w-4 text-sky-400 shrink-0"></i>
+        <span id="sourceBannerText">Running in <strong>Demo Live Mode</strong> with realistic 5-min NSE OI data across 5 trading dates. Deploy on GitHub Pages with the included GitHub Actions fetcher for automated live NSE updates.</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="text-slate-400">Last Tick:</span>
+        <span id="lastUpdatedText" class="font-mono-num font-semibold text-white">--:-- IST</span>
+        <button id="unitToggleBtn" type="button" class="ml-2 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-200 transition">
+          Units: Thousands (K)
+        </button>
+      </div>
+    </div>
+
+    <!-- KPI Strip -->
+    <section class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      <!-- Spot Price -->
+      <div class="glass-card rounded-xl p-3.5">
+        <div class="flex items-center justify-between text-[11px] font-medium text-slate-400">
+          <span id="kpiSpotTitle">NIFTY SPOT</span>
+          <span id="kpiAtmBadge" class="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-mono-num text-amber-300 border border-amber-500/25">ATM --</span>
+        </div>
+        <div id="kpiSpotPrice" class="mt-1.5 text-xl sm:text-2xl font-bold font-mono-num text-white">--</div>
+        <div id="kpiSpotChange" class="mt-1 text-xs font-mono-num text-emerald-400">--</div>
+      </div>
+
+      <!-- Net OI Difference -->
+      <div class="glass-card rounded-xl p-3.5">
+        <div class="flex items-center justify-between text-[11px] font-medium text-slate-400">
+          <span>OI DIFF (PE − CE)</span>
+          <span id="kpiBiasBadge" class="rounded px-1.5 py-0.5 text-[10px] font-semibold">--</span>
+        </div>
+        <div id="kpiOiDiff" class="mt-1.5 text-xl sm:text-2xl font-bold font-mono-num text-white">--</div>
+        <div id="kpiOiDiffDelta" class="mt-1 text-xs font-mono-num text-slate-400">5m Δ: --</div>
+      </div>
+
+      <!-- Put-Call Ratio -->
+      <div class="glass-card rounded-xl p-3.5">
+        <div class="flex items-center justify-between text-[11px] font-medium text-slate-400">
+          <span>PCR (OI / CHG)</span>
+          <i data-lucide="scale" class="h-3.5 w-3.5 text-sky-400"></i>
+        </div>
+        <div class="mt-1.5 flex items-baseline gap-2">
+          <span id="kpiPcr" class="text-xl sm:text-2xl font-bold font-mono-num text-white">--</span>
+          <span id="kpiChgPcr" class="text-xs font-mono-num text-sky-300">Chg: --</span>
+        </div>
+        <div id="kpiPcrHint" class="mt-1 text-xs text-slate-400">--</div>
+      </div>
+
+      <!-- Support & Resistance -->
+      <div class="glass-card rounded-xl p-3.5">
+        <div class="flex items-center justify-between text-[11px] font-medium text-slate-400">
+          <span>KEY LEVELS (MAX OI)</span>
+          <i data-lucide="layers" class="h-3.5 w-3.5 text-slate-400"></i>
+        </div>
+        <div class="mt-1.5 space-y-1 text-xs font-mono-num">
+          <div class="flex items-center justify-between">
+            <span class="text-rose-400 font-medium">RES (CE)</span>
+            <span id="kpiResistance" class="text-white font-semibold">--</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-emerald-400 font-medium">SUP (PE)</span>
+            <span id="kpiSupport" class="text-white font-semibold">--</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Max Pain -->
+      <div class="glass-card rounded-xl p-3.5 col-span-2 lg:col-span-1">
+        <div class="flex items-center justify-between text-[11px] font-medium text-slate-400">
+          <span>MAX PAIN STRIKE</span>
+          <i data-lucide="target" class="h-3.5 w-3.5 text-amber-400"></i>
+        </div>
+        <div id="kpiMaxPain" class="mt-1.5 text-xl sm:text-2xl font-bold font-mono-num text-amber-300">--</div>
+        <div id="kpiMaxPainDist" class="mt-1 text-xs font-mono-num text-slate-400">--</div>
+      </div>
+    </section>
+
+    <!-- View Navigation Tabs -->
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-2">
+      <div class="flex items-center gap-1.5" role="tablist">
+        <button id="tabBtnIntraday" data-tab="intraday" type="button" class="tab-btn rounded-lg px-3.5 py-2 text-xs sm:text-sm font-semibold transition bg-sky-500/20 text-sky-300 border border-sky-500/40">
+          <span id="tabIntradayLabel">5-Min</span> OI Difference
+        </button>
+        <button id="tabBtnStrikes" data-tab="strikes" type="button" class="tab-btn rounded-lg px-3.5 py-2 text-xs sm:text-sm font-semibold transition text-slate-400 hover:text-white hover:bg-slate-800/80 border border-transparent">
+          Strike-wise OI &amp; Chain
+        </button>
+        <button id="tabBtnArchive" data-tab="archive" type="button" class="tab-btn rounded-lg px-3.5 py-2 text-xs sm:text-sm font-semibold transition text-slate-400 hover:text-white hover:bg-slate-800/80 border border-transparent">
+          Datewise History
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="exportCsvBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition">
+          <i data-lucide="download" class="h-3.5 w-3.5 text-emerald-400"></i>
+          <span>Export CSV</span>
+        </button>
+        <button id="exportJsonBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition">
+          <i data-lucide="file-json" class="h-3.5 w-3.5 text-sky-400"></i>
+          <span>Export JSON</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- TAB 1: 5-MIN OI DIFFERENCE -->
+    <section id="panelIntraday" class="space-y-5">
+      <!-- Live Signal & Voice Assistant Bar -->
+      <div id="signalBanner" class="glass-card rounded-2xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-sky-500">
+        <div class="flex items-start sm:items-center gap-3">
+          <div id="signalPill" class="shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold tracking-wide bg-slate-800 text-slate-200 border border-slate-700">
+            <span id="signalPillText">ANALYZING...</span>
+          </div>
+          <div>
+            <div id="signalHeadline" class="text-xs sm:text-sm font-semibold text-white">Waiting for OI crossover signal...</div>
+            <div id="signalReason" class="text-[11px] sm:text-xs text-slate-400 mt-0.5">Tracks Net OI Diff crossing above 0 (Strong Buy) or below 0 (Strong Sell)</div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button id="voiceToggleBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 transition">
+            <i id="voiceToggleIcon" data-lucide="volume-2" class="h-3.5 w-3.5 text-emerald-400"></i>
+            <span id="voiceToggleLabel">Voice Alerts: ON</span>
+          </button>
+          <button id="speakNowBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 px-3 py-1.5 text-xs font-semibold text-sky-300 transition">
+            <i data-lucide="mic" class="h-3.5 w-3.5"></i>
+            <span>Speak Signal</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Primary OI Difference Chart -->
+      <div class="glass-card rounded-2xl p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+              <span id="oiDiffChartTitle">Intraday OI Difference Graph (Every 5 Min)</span>
+              <span id="chartDateTag" class="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-mono-num text-sky-300 border border-slate-700">--</span>
+            </h2>
+            <p class="text-xs text-slate-400 mt-0.5">Net OI Difference = Put OI Change − Call OI Change (Positive = Bullish Put Writing, Negative = Bearish Call Writing)</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Time Window Filter -->
+            <div class="inline-flex rounded-lg bg-slate-900 p-0.5 border border-slate-800 text-xs">
+              <button type="button" data-window="all" class="win-btn rounded-md px-2.5 py-1 font-medium bg-slate-700 text-white transition">Full Day</button>
+              <button type="button" data-window="24" class="win-btn rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-white transition">Last 2h</button>
+              <button type="button" data-window="12" class="win-btn rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-white transition">Last 1h</button>
+            </div>
+
+            <!-- Chart Mode Toggle -->
+            <div class="inline-flex rounded-lg bg-slate-900 p-0.5 border border-slate-800 text-xs">
+              <button type="button" data-chartmode="cumulative" class="mode-btn rounded-md px-2.5 py-1 font-medium bg-sky-500/25 text-sky-300 transition">Cumulative Diff</button>
+              <button id="deltaModeBtn" type="button" data-chartmode="delta" class="mode-btn rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-white transition">5m Delta Bars</button>
+            </div>
+
+            <!-- Spot Overlay Toggle -->
+            <label class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1 text-xs text-slate-300 cursor-pointer select-none">
+              <input id="showSpotToggle" type="checkbox" checked class="accent-amber-400 rounded" />
+              <span>Spot Overlay</span>
+            </label>
+
+            <!-- Vertical Diff Labels Toggle -->
+            <label class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1 text-xs text-slate-300 cursor-pointer select-none">
+              <input id="showLabelsToggle" type="checkbox" checked class="accent-emerald-400 rounded" />
+              <span>Diff Labels</span>
+            </label>
+
+            <!-- Buy/Sell Signals Toggle -->
+            <label class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1 text-xs text-slate-300 cursor-pointer select-none">
+              <input id="showSignalsToggle" type="checkbox" checked class="accent-sky-400 rounded" />
+              <span>Buy/Sell</span>
+            </label>
+
+            <!-- Trend Regime Zones Toggle -->
+            <label class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1 text-xs text-slate-300 cursor-pointer select-none">
+              <input id="showRegimesToggle" type="checkbox" checked class="accent-amber-400 rounded" />
+              <span>Trend Zones</span>
+            </label>
+
+            <!-- TradingView-style Zoom / Pan Controls -->
+            <div class="inline-flex items-center rounded-lg bg-slate-900 p-0.5 border border-slate-800 text-xs">
+              <button id="zoomInBtn" type="button" title="Zoom In (Scroll Up)" class="rounded-md px-2 py-1 text-slate-300 hover:text-white hover:bg-slate-800 transition">+</button>
+              <button id="zoomOutBtn" type="button" title="Zoom Out (Scroll Down)" class="rounded-md px-2 py-1 text-slate-300 hover:text-white hover:bg-slate-800 transition">−</button>
+              <button id="zoomResetBtn" type="button" title="Reset Zoom (Double-Click Chart)" class="rounded-md px-2 py-1 text-[11px] font-medium text-sky-300 hover:bg-slate-800 transition">Reset</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="relative h-72 sm:h-80 w-full select-none">
+          <canvas id="oiDiffChart" class="cursor-grab active:cursor-grabbing touch-none"></canvas>
+        </div>
+
+        <!-- TradingView-style Horizontal Scrollbar & Viewport Indicator -->
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-slate-800/70">
+          <div class="flex items-center gap-2 text-[11px] text-slate-400">
+            <i data-lucide="move-horizontal" class="h-3.5 w-3.5 text-sky-400"></i>
+            <span>Drag chart to scroll · Mouse wheel to zoom · Double-click to reset</span>
+          </div>
+          <div class="flex items-center gap-2.5 flex-1 max-w-sm">
+            <span id="viewportRangeLabel" class="text-[11px] font-mono-num text-sky-300 whitespace-nowrap">09:15 – 15:30</span>
+            <input id="chartPanSlider" type="range" min="0" max="100" value="100" aria-label="Scroll intraday chart timeline" class="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-sky-400" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Secondary Charts Row -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- Call vs Put OI Change Trend -->
+        <div class="glass-card rounded-2xl p-4 sm:p-5">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 id="cePeChartTitle" class="text-sm font-bold text-white">Call OI Change vs Put OI Change (5-Min)</h3>
+              <p class="text-[11px] text-slate-400">Tracks intraday buildup divergence between Call &amp; Put writers</p>
+            </div>
+            <div class="flex items-center gap-3 text-[11px]">
+              <span class="flex items-center gap-1 text-emerald-400"><span class="h-2 w-2 rounded-full bg-emerald-400"></span>Put Chg</span>
+              <span class="flex items-center gap-1 text-rose-400"><span class="h-2 w-2 rounded-full bg-rose-400"></span>Call Chg</span>
+            </div>
+          </div>
+          <div class="relative h-60 w-full select-none">
+            <canvas id="cePeChart" class="cursor-grab active:cursor-grabbing touch-none"></canvas>
+          </div>
+        </div>
+
+        <!-- Intraday PCR Trend -->
+        <div class="glass-card rounded-2xl p-4 sm:p-5">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 id="pcrChartTitle" class="text-sm font-bold text-white">Intraday PCR Trend (5-Min)</h3>
+              <p class="text-[11px] text-slate-400">PCR &gt; 1.0 signals put support; PCR &lt; 0.8 signals call resistance</p>
+            </div>
+            <span class="rounded bg-slate-800 px-2 py-0.5 text-[11px] font-mono-num text-slate-300">Neutral = 1.00</span>
+          </div>
+          <div class="relative h-60 w-full select-none">
+            <canvas id="pcrChart" class="cursor-grab active:cursor-grabbing touch-none"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Last 4 Days Datewise OI Data & Comparison Graph (Main Dashboard) -->
+      <div class="glass-card rounded-2xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+              <span>Last 4 Days Datewise OI Data &amp; Graph</span>
+              <span id="last4SymbolBadge" class="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-mono-num text-sky-300 border border-slate-700">NIFTY</span>
+            </h3>
+            <p class="text-xs text-slate-400 mt-0.5">Compare the previous 4 trading sessions datewise alongside today — click any date card to inspect its full intraday chart</p>
+          </div>
+          <div class="inline-flex rounded-lg bg-slate-900 p-0.5 border border-slate-800 text-xs">
+            <button type="button" data-last4mode="bars" class="last4-mode-btn rounded-md px-2.5 py-1 font-medium bg-sky-500/25 text-sky-300 transition">Datewise Bars</button>
+            <button type="button" data-last4mode="overlay" class="last4-mode-btn rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-white transition">Intraday Overlay</button>
+          </div>
+        </div>
+
+        <div class="relative h-64 w-full">
+          <canvas id="last4DaysChart"></canvas>
+        </div>
+
+        <div id="last4CardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+      </div>
+
+      <!-- 5-Minute Data Log Table -->
+      <div class="glass-card rounded-2xl overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3.5 border-b border-slate-800">
+          <div>
+            <h3 id="logTableTitle" class="text-sm font-bold text-white">5-Minute Intraday OI Log</h3>
+            <p id="logTableSubtitle" class="text-[11px] text-slate-400">Newest snapshots at top — exact 5-min timestamps in IST</p>
+          </div>
+          <span id="logCountBadge" class="rounded-full bg-slate-800 px-2.5 py-0.5 text-xs font-mono-num text-slate-300">0 intervals</span>
+        </div>
+        <div class="overflow-x-auto max-h-96 custom-scroll">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead class="sticky top-0 bg-slate-900/95 text-[11px] uppercase tracking-wider text-slate-400 border-b border-slate-800">
+              <tr>
+                <th class="px-4 py-2.5">Time (IST)</th>
+                <th class="px-4 py-2.5 text-right">Spot</th>
+                <th class="px-4 py-2.5 text-right">Call OI Chg</th>
+                <th class="px-4 py-2.5 text-right">Put OI Chg</th>
+                <th class="px-4 py-2.5 text-right">OI Diff (PE−CE)</th>
+                <th id="deltaColHeader" class="px-4 py-2.5 text-right">5m Diff Δ</th>
+                <th class="px-4 py-2.5 text-right">PCR</th>
+                <th class="px-4 py-2.5 text-center">Signal</th>
+              </tr>
+            </thead>
+            <tbody id="intradayTableBody" class="divide-y divide-slate-800/70 font-mono-num"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: STRIKE-WISE OI & OPTION CHAIN -->
+    <section id="panelStrikes" class="hidden space-y-5">
+      <div class="glass-card rounded-2xl p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-white">Strike-wise Open Interest Distribution</h2>
+            <p class="text-xs text-slate-400">Compare Call vs Put concentration around the At-The-Money (ATM) strike</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex rounded-lg bg-slate-900 p-0.5 border border-slate-800 text-xs">
+              <button type="button" data-strikemetric="change" class="strike-metric-btn rounded-md px-2.5 py-1 font-medium bg-sky-500/25 text-sky-300 transition">Change in OI</button>
+              <button type="button" data-strikemetric="total" class="strike-metric-btn rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-white transition">Total OI</button>
+            </div>
+            <select id="strikeRangeSelect" aria-label="Strike range around ATM" class="rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-200 focus:outline-none">
+              <option value="6">ATM ± 6 Strikes</option>
+              <option value="10" selected>ATM ± 10 Strikes</option>
+              <option value="15">ATM ± 15 Strikes</option>
+            </select>
+          </div>
+        </div>
+        <div class="relative h-80 w-full">
+          <canvas id="strikeOiChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Option Chain Table -->
+      <div class="glass-card rounded-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-4 sm:px-5 py-3.5 border-b border-slate-800">
+          <h3 class="text-sm font-bold text-white">Option Chain OI Snapshot</h3>
+          <span id="chainSnapshotMeta" class="text-xs font-mono-num text-slate-400">--</span>
+        </div>
+        <div class="overflow-x-auto max-h-[460px] custom-scroll">
+          <table class="w-full text-xs border-collapse font-mono-num">
+            <thead class="sticky top-0 bg-slate-900/95 text-[11px] uppercase text-slate-400 border-b border-slate-800">
+              <tr>
+                <th class="px-3 py-2.5 text-right text-rose-400">CE OI</th>
+                <th class="px-3 py-2.5 text-right text-rose-400">CE Chg OI</th>
+                <th class="px-3 py-2.5 text-right text-rose-400">CE LTP</th>
+                <th class="px-3 py-2.5 text-center bg-slate-800/80 text-white">STRIKE</th>
+                <th class="px-3 py-2.5 text-left text-emerald-400">PE LTP</th>
+                <th class="px-3 py-2.5 text-left text-emerald-400">PE Chg OI</th>
+                <th class="px-3 py-2.5 text-left text-emerald-400">PE OI</th>
+              </tr>
+            </thead>
+            <tbody id="optionChainBody" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: DATEWISE HISTORY & COMPARISON -->
+    <section id="panelArchive" class="hidden space-y-5">
+      <div class="glass-card rounded-2xl p-4 sm:p-5">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-white">Datewise End-of-Day Net OI Difference</h2>
+            <p class="text-xs text-slate-400">Compare daily closing Call vs Put OI imbalance across stored trading sessions</p>
+          </div>
+          <span id="archiveSymbolBadge" class="rounded-md bg-slate-800 px-2.5 py-1 text-xs font-semibold text-sky-300 border border-slate-700">NIFTY</span>
+        </div>
+        <div class="relative h-64 w-full">
+          <canvas id="archiveChart"></canvas>
+        </div>
+      </div>
+
+      <div class="glass-card rounded-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-4 sm:px-5 py-3.5 border-b border-slate-800">
+          <h3 class="text-sm font-bold text-white">Datewise Trading Sessions</h3>
+          <span class="text-xs text-slate-400">Click any date to inspect its 5-min intraday charts</span>
+        </div>
+        <div class="overflow-x-auto custom-scroll">
+          <table class="w-full text-left border-collapse text-xs font-mono-num">
+            <thead class="bg-slate-900/95 text-[11px] uppercase text-slate-400 border-b border-slate-800">
+              <tr>
+                <th class="px-4 py-2.5">Date</th>
+                <th class="px-4 py-2.5 text-right">Close Spot</th>
+                <th class="px-4 py-2.5 text-right">Call OI Chg</th>
+                <th class="px-4 py-2.5 text-right">Put OI Chg</th>
+                <th class="px-4 py-2.5 text-right">Net OI Diff</th>
+                <th class="px-4 py-2.5 text-right">PCR</th>
+                <th class="px-4 py-2.5 text-right">Max Pain</th>
+                <th class="px-4 py-2.5 text-center">Bias</th>
+                <th class="px-4 py-2.5 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="archiveTableBody" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- GitHub Live Setup & Data Source Modal -->
+  <div id="setupModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-6">
+    <div class="glass-card w-full max-w-3xl max-h-[90vh] rounded-2xl flex flex-col overflow-hidden border border-slate-700">
+      <!-- Modal Header -->
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="github" class="h-5 w-5 text-sky-400"></i>
+          <div>
+            <h2 class="text-base font-bold text-white">GitHub Pages Live Setup &amp; Data Source</h2>
+            <p class="text-xs text-slate-400">Connect automated 5-min NSE data via GitHub Actions or import JSON snapshots</p>
+          </div>
+        </div>
+        <button id="closeSetupBtn" type="button" class="rounded-lg p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 transition">
+          <i data-lucide="x" class="h-5 w-5"></i>
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="overflow-y-auto p-5 space-y-5 custom-scroll">
+        <!-- Data Source Mode Selector -->
+        <div class="space-y-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">1. Active Data Source</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <button type="button" data-source="demo" class="src-btn text-left rounded-xl p-3 border border-sky-500/50 bg-sky-500/10 transition">
+              <div class="text-xs font-bold text-white">Demo Live Mode</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Simulated 5-min NSE ticks &amp; 5-day archive</div>
+            </button>
+            <button type="button" data-source="github" class="src-btn text-left rounded-xl p-3 border border-slate-700 bg-slate-900/70 hover:border-slate-600 transition">
+              <div class="text-xs font-bold text-white">GitHub Repo JSON</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Reads <code class="text-sky-300">./data/manifest.json</code> live</div>
+            </button>
+            <button type="button" data-source="custom" class="src-btn text-left rounded-xl p-3 border border-slate-700 bg-slate-900/70 hover:border-slate-600 transition">
+              <div class="text-xs font-bold text-white">Custom HTTPS API</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Poll your own HTTPS proxy endpoint</div>
+            </button>
+          </div>
+
+          <!-- GitHub Config Box -->
+          <div id="githubConfigBox" class="hidden rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 space-y-2.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1" for="ghBaseInput">Data Folder Base URL (leave <code class="text-sky-300">./data</code> on GitHub Pages)</label>
+                <input id="ghBaseInput" type="text" value="./data" placeholder="./data or https://raw.githubusercontent.com/user/repo/main/data" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs font-mono-num text-white focus:outline-none focus:border-sky-500" />
+              </div>
+              <div class="flex items-end gap-2">
+                <button id="syncGithubBtn" type="button" class="w-full rounded-lg bg-sky-600 hover:bg-sky-500 px-3 py-1.5 text-xs font-semibold text-white transition">
+                  Fetch Live GitHub Data Now
+                </button>
+              </div>
+            </div>
+            <p class="text-[11px] text-slate-400">When hosted on GitHub Pages, this automatically fetches <code class="text-slate-300">data/manifest.json</code> and <code class="text-slate-300">data/{SYMBOL}_{YYYY-MM-DD}.json</code> every 5 minutes.</p>
+          </div>
+
+          <!-- Custom HTTPS Box -->
+          <div id="customConfigBox" class="hidden rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 space-y-2.5">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div class="sm:col-span-2">
+                <label class="block text-[11px] text-slate-400 mb-1" for="customUrlInput">HTTPS Endpoint URL (must return day JSON schema)</label>
+                <input id="customUrlInput" type="url" placeholder="https://your-worker.workers.dev/oi?symbol=NIFTY" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs font-mono-num text-white focus:outline-none focus:border-sky-500" />
+              </div>
+              <div class="flex items-end">
+                <button id="syncCustomBtn" type="button" class="w-full rounded-lg bg-sky-600 hover:bg-sky-500 px-3 py-1.5 text-xs font-semibold text-white transition">
+                  Connect &amp; Fetch
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Manual JSON Upload -->
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-900/60 border border-slate-800 px-3.5 py-2.5">
+            <div class="text-xs text-slate-300">Have a local daily OI JSON file? Import it directly into the dashboard:</div>
+            <label class="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 text-xs font-medium text-white cursor-pointer transition">
+              <i data-lucide="upload" class="h-3.5 w-3.5 text-emerald-400"></i>
+              <span>Import JSON</span>
+              <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Copy-Paste GitHub Actions Live Setup -->
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">2. Auto-Fetch Live NSE Data on GitHub Pages (Free)</h3>
+            <div class="inline-flex rounded-lg bg-slate-900 p-0.5 border border-slate-800 text-xs">
+              <button type="button" data-snippet="python" class="snip-btn rounded-md px-2.5 py-1 font-medium bg-sky-500/25 text-sky-300">scripts/fetch_nse_oi.py</button>
+              <button type="button" data-snippet="workflow" class="snip-btn rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-white">.github/workflows/fetch-oi.yml</button>
+              <button type="button" data-snippet="steps" class="snip-btn rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-white">Deploy Steps</button>
+            </div>
+          </div>
+
+          <div class="relative rounded-xl bg-slate-950 border border-slate-800 overflow-hidden">
+            <div class="flex items-center justify-between px-3.5 py-2 bg-slate-900/90 border-b border-slate-800">
+              <span id="snippetFilename" class="text-xs font-mono-num text-sky-300">scripts/fetch_nse_oi.py</span>
+              <button id="copySnippetBtn" type="button" class="inline-flex items-center gap-1 rounded-md bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition">
+                <i data-lucide="copy" class="h-3.5 w-3.5"></i>
+                <span>Copy Code</span>
+              </button>
+            </div>
+            <pre id="snippetCode" class="p-3.5 text-[11px] leading-relaxed font-mono-num text-slate-300 overflow-x-auto max-h-64 custom-scroll"></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ============================================================
+      // 1. CONFIGURATION & STATIC SNIPPETS FOR GITHUB PAGES DEPLOY
+      // ============================================================
+      const SYMBOLS = {
+        NIFTY: { name: 'NIFTY 50', baseSpot: 24680, step: 50, lot: 75, expiries: ['24-Dec-2026', '31-Dec-2026', '28-Jan-2027'] },
+        BANKNIFTY: { name: 'BANKNIFTY', baseSpot: 52850, step: 100, lot: 30, expiries: ['31-Dec-2026', '28-Jan-2027'] },
+        FINNIFTY: { name: 'FINNIFTY', baseSpot: 24350, step: 50, lot: 65, expiries: ['31-Dec-2026', '28-Jan-2027'] },
+        MIDCPNIFTY: { name: 'MIDCPNIFTY', baseSpot: 12925, step: 25, lot: 120, expiries: ['31-Dec-2026', '28-Jan-2027'] }
+      };
+
+      const SNIPPETS = {
+        python: {
+          filename: 'scripts/fetch_nse_oi.py',
+          code: `import json, os, time
+from datetime import datetime, timezone, timedelta
+import requests
+
+IST = timezone(timedelta(hours=5, minutes=30))
+SYMBOLS = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY"]
+DATA_DIR = "data"
+os.makedirs(DATA_DIR, exist_ok=True)
+
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Accept": "application/json, text/plain, */*",
+    "Referer": "https://www.nseindia.com/option-chain",
+}
+
+def get_session():
+    s = requests.Session()
+    s.headers.update(HEADERS)
+    s.get("https://www.nseindia.com", timeout=15)
+    time.sleep(1.0)
+    s.get("https://www.nseindia.com/option-chain", timeout=15)
+    return s
+
+def compute_max_pain(strikes):
+    if not strikes:
+        return 0
+    best_strike, min_loss = strikes[0]["strike"], float("inf")
+    for cand in strikes:
+        k = cand["strike"]
+        loss = sum(max(0, k - s["strike"]) * s["ceOi"] + max(0, s["strike"] - k) * s["peOi"] for s in strikes)
+        if loss < min_loss:
+            min_loss, best_strike = loss, k
+    return best_strike
+
+def fetch_symbol(session, symbol, date_str, time_str):
+    url = f"https://www.nseindia.com/api/option-chain-indices?symbol={symbol}"
+    r = session.get(url, timeout=20)
+    r.raise_for_status()
+    payload = r.json()
+    records = payload.get("records", {})
+    spot = float(records.get("underlyingValue", 0))
+    expiries = records.get("expiryDates", [])
+    nearest_exp = expiries[0] if expiries else ""
+
+    rows = [x for x in records.get("data", []) if x.get("expiryDate") == nearest_exp]
+    strikes = []
+    tot_ce_oi = tot_pe_oi = tot_ce_chg = tot_pe_chg = 0
+    for row in rows:
+        ce, pe = row.get("CE") or {}, row.get("PE") or {}
+        ce_oi, pe_oi = int(ce.get("openInterest", 0)), int(pe.get("openInterest", 0))
+        ce_chg, pe_chg = int(ce.get("changeinOpenInterest", 0)), int(pe.get("changeinOpenInterest", 0))
+        tot_ce_oi += ce_oi; tot_pe_oi += pe_oi
+        tot_ce_chg += ce_chg; tot_pe_chg += pe_chg
+        strikes.append({
+            "strike": int(row.get("strikePrice", 0)),
+            "ceOi": ce_oi, "ceChg": ce_chg, "ceLtp": float(ce.get("lastPrice", 0)),
+            "peOi": pe_oi, "peChg": pe_chg, "peLtp": float(pe.get("lastPrice", 0)),
+        })
+
+    out_path = os.path.join(DATA_DIR, f"{symbol}_{date_str}.json")
+    if os.path.exists(out_path):
+        day_data = json.load(open(out_path))
+    else:
+        day_data = {"symbol": symbol, "date": date_str, "expiry": nearest_exp, "openSpot": spot, "intervals": [], "strikes": []}
+
+    pcr = round(tot_pe_oi / tot_ce_oi, 2) if tot_ce_oi > 0 else 1.0
+    oi_diff = tot_pe_chg - tot_ce_chg
+    entry = {
+        "time": time_str, "spot": round(spot, 2),
+        "ceOi": tot_ce_oi, "peOi": tot_pe_oi,
+        "ceChg": tot_ce_chg, "peChg": tot_pe_chg,
+        "oiDiff": oi_diff, "pcr": pcr
+    }
+    if not day_data["intervals"] or day_data["intervals"][-1]["time"] != time_str:
+        day_data["intervals"].append(entry)
+    else:
+        day_data["intervals"][-1] = entry
+    day_data["strikes"] = sorted(strikes, key=lambda x: x["strike"])
+    day_data["maxPain"] = compute_max_pain(day_data["strikes"])
+    json.dump(day_data, open(out_path, "w"), indent=2)
+
+def update_manifest():
+    manifest = {sym: [] for sym in SYMBOLS}
+    for fname in sorted(os.listdir(DATA_DIR), reverse=True):
+        if fname.endswith(".json") and "_" in fname:
+            sym, rest = fname.split("_", 1)
+            d = rest.replace(".json", "")
+            if sym in manifest:
+                manifest[sym].append(d)
+    json.dump({"updatedAt": datetime.now(IST).isoformat(), "dates": manifest}, open(os.path.join(DATA_DIR, "manifest.json"), "w"), indent=2)
+
+if __name__ == "__main__":
+    now = datetime.now(IST)
+    date_str, time_str = now.strftime("%Y-%m-%d"), now.strftime("%H:%M")
+    sess = get_session()
+    for sym in SYMBOLS:
+        try:
+            fetch_symbol(sess, sym, date_str, time_str)
+            time.sleep(1.5)
+        except Exception as e:
+            print(f"Error fetching {sym}: {e}")
+    update_manifest()`
+        },
+        workflow: {
+          filename: '.github/workflows/fetch-oi.yml',
+          code: `name: Fetch NSE Live OI Every 5 Min
+
+on:
+  schedule:
+    # Mon-Fri 09:15 to 15:30 IST (03:45 to 10:00 UTC)
+    # Use '*/3 3-10 * * 1-5' for 3-min or '*/5 3-10 * * 1-5' for 5-min
+    - cron: '*/3 3-10 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fetch-oi:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install requests
+        run: pip install requests
+
+      - name: Check IST market hours (09:15 - 15:35)
+        id: market
+        run: |
+          python3 - << 'PY'
+          from datetime import datetime, timezone, timedelta
+          now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+          mins = now.hour * 60 + now.minute
+          open_now = (9*60 + 15) <= mins <= (15*60 + 35)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"open={'true' if open_now else 'false'}\\n")
+          PY
+        env:
+          PYTHONUNBUFFERED: "1"
+
+      - name: Fetch NSE Option Chain & Update JSON
+        if: steps.market.outputs.open == 'true' || github.event_name == 'workflow_dispatch'
+        run: python3 scripts/fetch_nse_oi.py
+
+      - name: Commit & Push Updated OI Data
+        if: steps.market.outputs.open == 'true' || github.event_name == 'workflow_dispatch'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/
+          git diff --staged --quiet || git commit -m "chore(oi): update 5-min NSE snapshot"
+          git push`
+        },
+        steps: {
+          filename: 'GitHub Pages Deployment Checklist',
+          code: `1. Create a new public GitHub repository (e.g., nse-oi-tracker).
+2. Add this index.html file to the root of your repository.
+3. Add scripts/fetch_nse_oi.py and .github/workflows/fetch-oi.yml (copy from tabs above).
+4. Enable GitHub Pages:
+   - Go to Repo Settings -> Pages -> Source: "Deploy from a branch" -> main / (root).
+5. Trigger your first data fetch:
+   - Go to the Actions tab -> "Fetch NSE Live OI Every 5 Min" -> Click "Run workflow".
+6. Open your live site at https://<your-username>.github.io/<repo-name>/
+   - On GitHub Pages, the dashboard automatically detects ./data/manifest.json and switches to live GitHub Repo mode!`
+        }
+      };
+
+      // ============================================================
+      // 2. DETERMINISTIC REALISTIC NSE DEMO DATA GENERATOR
+      // ============================================================
+      function seededRandom(seed) {
+        let s = seed % 2147483647;
+        if (s <= 0) s += 2147483646;
+        return () => {
+          s = (s * 16807) % 2147483647;
+          return (s - 1) / 2147483646;
+        };
+      }
+
+      function getRecentTradingDates(count = 5) {
+        const dates = [];
+        const d = new Date();
+        while (dates.length < count) {
+          const day = d.getDay();
+          if (day !== 0 && day !== 6) {
+            const yyyy = d.getFullYear();
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            dates.push(`${yyyy}-${mm}-${dd}`);
+          }
+          d.setDate(d.getDate() - 1);
+        }
+        return dates; // newest first
+      }
+
+      function computeMaxPain(strikes) {
+        if (!strikes || strikes.length === 0) return 0;
+        let bestStrike = strikes[0].strike;
+        let minLoss = Infinity;
+        for (let i = 0; i < strikes.length; i++) {
+          const k = strikes[i].strike;
+          let loss = 0;
+          for (let j = 0; j < strikes.length; j++) {
+            const s = strikes[j];
+            if (k > s.strike) loss += (k - s.strike) * s.ceOi;
+            if (k < s.strike) loss += (s.strike - k) * s.peOi;
+          }
+          if (loss < minLoss) {
+            minLoss = loss;
+            bestStrike = k;
+          }
+        }
+        return bestStrike;
+      }
+
+      function generateStrikes(symbol, spot, biasFactor, rand) {
+        const cfg = SYMBOLS[symbol];
+        const atm = Math.round(spot / cfg.step) * cfg.step;
+        const strikes = [];
+        for (let i = -15; i <= 15; i++) {
+          const strike = atm + i * cfg.step;
+          const dist = Math.abs(i);
+          const roundBonus = strike % (cfg.step * 5) === 0 ? 1.55 : 1.0;
+          const decay = Math.exp(-0.08 * dist * dist * 0.25);
+
+          const ceBase = Math.round((450000 + rand() * 380000) * decay * roundBonus * (i >= 0 ? 1.35 : 0.65));
+          const peBase = Math.round((450000 + rand() * 380000) * decay * roundBonus * (i <= 0 ? 1.35 : 0.65));
+
+          const ceChg = Math.round(ceBase * (0.18 + rand() * 0.28 - biasFactor * 0.14) * (i >= 0 ? 1 : 0.45));
+          const peChg = Math.round(peBase * (0.18 + rand() * 0.28 + biasFactor * 0.14) * (i <= 0 ? 1 : 0.45));
+
+          const intrinsicCe = Math.max(0, spot - strike);
+          const intrinsicPe = Math.max(0, strike - spot);
+          const timeVal = Math.max(4, Math.round((cfg.step * 2.1) * Math.exp(-0.18 * dist) * (0.85 + rand() * 0.3)));
+
+          strikes.push({
+            strike,
+            ceOi: Math.max(5000, ceBase),
+            ceChg,
+            ceLtp: Number((intrinsicCe + timeVal).toFixed(2)),
+            peOi: Math.max(5000, peBase),
+            peChg,
+            peLtp: Number((intrinsicPe + timeVal).toFixed(2))
+          });
+        }
+        return strikes;
+      }
+
+      function generateDemoDay(symbol, dateStr, dayIndex, intervalMins = 5) {
+        const cfg = SYMBOLS[symbol];
+        const seed = dateStr.split('-').reduce((acc, v) => acc + Number(v) * 131, 0) + symbol.charCodeAt(0) * 97 + intervalMins * 17;
+        const rand = seededRandom(seed);
+
+        const biasProfiles = [0.42, -0.35, 0.28, -0.18, 0.55];
+        const bias = biasProfiles[dayIndex % biasProfiles.length];
+        const openSpot = Math.round((cfg.baseSpot + (rand() - 0.5) * cfg.step * 6) * 100) / 100;
+
+        // Today starts up to ~13:00 IST so user can watch live ticks append; historical dates cover 09:15-15:30 IST
+        const spanMins = dayIndex === 0 ? (13 * 60 - (9 * 60 + 15)) : (15 * 60 + 30 - (9 * 60 + 15));
+        const totalSlots = Math.floor(spanMins / intervalMins) + 1;
+        const stepScale = intervalMins / 5;
+        const intervals = [];
+
+        let spot = openSpot;
+        let ceOi = Math.round(4200000 + rand() * 1400000);
+        let peOi = Math.round(4200000 + rand() * 1400000);
+        let ceChg = Math.round(120000 + rand() * 180000);
+        let peChg = Math.round(120000 + rand() * 180000);
+
+        for (let i = 0; i < totalSlots; i++) {
+          const totalMins = 9 * 60 + 15 + i * intervalMins;
+          const hh = String(Math.floor(totalMins / 60)).padStart(2, '0');
+          const mm = String(totalMins % 60).padStart(2, '0');
+
+          const wave = Math.sin(i / 8) * 0.35 + bias;
+          const stepMove = (wave * 0.22 + (rand() - 0.48) * 0.9) * (cfg.step * 0.28);
+          spot = Number((spot + stepMove).toFixed(2));
+
+          const dCe = Math.round(((rand() - 0.35) - wave * 0.35) * 145000 * stepScale);
+          const dPe = Math.round(((rand() - 0.35) + wave * 0.35) * 145000 * stepScale);
+          ceChg += dCe;
+          peChg += dPe;
+          ceOi = Math.max(800000, ceOi + dCe);
+          peOi = Math.max(800000, peOi + dPe);
+
+          const oiDiff = peChg - ceChg;
+          const pcr = Number((peOi / Math.max(1, ceOi)).toFixed(2));
+
+          intervals.push({
+            time: `${hh}:${mm}`,
+            spot,
+            ceOi,
+            peOi,
+            ceChg,
+            peChg,
+            oiDiff,
+            pcr
+          });
+        }
+
+        const latestSpot = intervals[intervals.length - 1].spot;
+        const strikes = generateStrikes(symbol, latestSpot, bias, rand);
+
+        return {
+          symbol,
+          date: dateStr,
+          expiry: cfg.expiries[0],
+          openSpot,
+          intervals,
+          strikes,
+          maxPain: computeMaxPain(strikes),
+          isDemo: true
+        };
+      }
+
+      // ============================================================
+      // 3. APPLICATION STATE
+      // ============================================================
+      const state = {
+        symbol: 'NIFTY',
+        date: '',
+        expiry: '',
+        activeTab: 'intraday',
+        intervalMins: 5,
+        timeWindow: 'all',
+        viewStart: null,
+        viewEnd: null,
+        chartMode: 'cumulative',
+        showSpot: true,
+        showLabels: true,
+        showSignals: true,
+        showRegimes: true,
+        voiceEnabled: true,
+        lastSpokenKey: '',
+        last4Mode: 'bars',
+        strikeMetric: 'change',
+        strikeRange: 10,
+        unitMode: 'K', // 'K' (Thousands), 'L' (Lakhs), or 'Cr' (Crores)
+        dataSource: 'demo', // 'demo' | 'github' | 'custom'
+        githubBase: './data',
+        customUrl: '',
+        isLive: true,
+        timerId: null,
+        activeSnippet: 'python',
+        store: {} // store[symbol][date] = dayObject
+      };
+
+      const charts = {
+        oiDiff: null,
+        cePe: null,
+        pcr: null,
+        last4Days: null,
+        strike: null,
+        archive: null
+      };
+
+      function initDemoStore(keepSelectedDate = false) {
+        const dates = getRecentTradingDates(5);
+        Object.keys(SYMBOLS).forEach((sym) => {
+          if (!state.store[sym]) state.store[sym] = {};
+          dates.forEach((d, idx) => {
+            if (!state.store[sym][d] || state.store[sym][d].isDemo) {
+              state.store[sym][d] = generateDemoDay(sym, d, idx, state.intervalMins);
+            }
+          });
+        });
+        if (!keepSelectedDate || !state.date) {
+          state.date = dates[0];
+        }
+        state.expiry = SYMBOLS[state.symbol].expiries[0];
+      }
+
+      // ============================================================
+      // 4. FORMATTING & ANALYTICS HELPERS
+      // ============================================================
+      function formatOi(val) {
+        if (!Number.isFinite(val)) return '--';
+        const sign = val > 0 ? '+' : val < 0 ? '-' : '';
+        const abs = Math.abs(val);
+        if (state.unitMode === 'K') {
+          return `${sign}${(abs / 1000).toFixed(1)}K`;
+        }
+        if (state.unitMode === 'Cr') {
+          return `${sign}${(abs / 10000000).toFixed(2)} Cr`;
+        }
+        return `${sign}${(abs / 100000).toFixed(2)} L`;
+      }
+
+      function formatOiUnsigned(val) {
+        if (!Number.isFinite(val)) return '--';
+        if (state.unitMode === 'K') {
+          return `${(val / 1000).toFixed(1)}K`;
+        }
+        if (state.unitMode === 'Cr') {
+          return `${(val / 10000000).toFixed(2)} Cr`;
+        }
+        return `${(val / 100000).toFixed(2)} L`;
+      }
+
+      function scaleOi(val) {
+        if (state.unitMode === 'K') return Number((val / 1000).toFixed(1));
+        if (state.unitMode === 'Cr') return Number((val / 10000000).toFixed(3));
+        return Number((val / 100000).toFixed(2));
+      }
+
+      function getUnitSuffix() {
+        return state.unitMode === 'K' ? 'K' : state.unitMode === 'Cr' ? 'Cr' : 'L';
+      }
+
+      function getCurrentDay() {
+        const symMap = state.store[state.symbol] || {};
+        return symMap[state.date] || Object.values(symMap)[0] || null;
+      }
+
+      function getDatesForSymbol(symbol) {
+        const symMap = state.store[symbol] || {};
+        return Object.keys(symMap).sort((a, b) => (a < b ? 1 : -1)); // newest first
+      }
+
+      function classifySignal(diff, deltaDiff) {
+        if (diff > 500000 && deltaDiff >= 0) return { label: 'Strong Bullish', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35' };
+        if (diff > 150000) return { label: 'Put Writing', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/25' };
+        if (diff < -500000 && deltaDiff <= 0) return { label: 'Strong Bearish', cls: 'bg-rose-500/20 text-rose-300 border-rose-500/35' };
+        if (diff < -150000) return { label: 'Call Writing', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/25' };
+        return { label: 'Sideways / Range', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' };
+      }
+
+      function computeRegimeZones(intervals) {
+        // Classifies each bar as BULLISH, BEARISH, or CHOPPY based on rolling OI Diff momentum & direction
+        if (!intervals || intervals.length === 0) return { barRegimes: [], zones: [] };
+        const barRegimes = [];
+        for (let i = 0; i < intervals.length; i++) {
+          const cur = intervals[i].oiDiff;
+          const prevIdx = Math.max(0, i - 2);
+          const slope = cur - intervals[prevIdx].oiDiff;
+          const step = i > 0 ? cur - intervals[i - 1].oiDiff : 0;
+
+          if ((cur > 60000 && slope > 45000) || slope > 140000 || (cur > 180000 && step >= 0)) {
+            barRegimes.push('BULLISH');
+          } else if ((cur < -60000 && slope < -45000) || slope < -140000 || (cur < -180000 && step <= 0)) {
+            barRegimes.push('BEARISH');
+          } else {
+            barRegimes.push('CHOPPY');
+          }
+        }
+
+        // Smooth single-bar flicker so zones look clean like TradingView regimes
+        for (let i = 1; i < barRegimes.length - 1; i++) {
+          if (barRegimes[i - 1] === barRegimes[i + 1] && barRegimes[i] !== barRegimes[i - 1]) {
+            barRegimes[i] = barRegimes[i - 1];
+          }
+        }
+
+        const zones = [];
+        let start = 0;
+        for (let i = 1; i <= barRegimes.length; i++) {
+          if (i === barRegimes.length || barRegimes[i] !== barRegimes[start]) {
+            zones.push({ start, end: i - 1, regime: barRegimes[start] });
+            start = i;
+          }
+        }
+        return { barRegimes, zones };
+      }
+
+      function detectTradeSignals(intervals) {
+        const signals = []; // { index, type: 'STRONG BUY' | 'STRONG SELL', time, spot, oiDiff, pcr, reason, speech }
+        if (!intervals || intervals.length < 2) return signals;
+
+        let lastType = null;
+        let lastIdx = -10;
+        const cooldown = 3;
+
+        for (let i = 1; i < intervals.length; i++) {
+          const prev = intervals[i - 1];
+          const cur = intervals[i];
+          const delta = cur.oiDiff - prev.oiDiff;
+
+          // Bullish zero-line crossover OR strong positive opening momentum
+          const crossedPositive = prev.oiDiff <= 0 && cur.oiDiff > 0;
+          const strongPositiveStart = i === 1 && cur.oiDiff >= 120000 && delta > 0 && lastType === null;
+
+          // Bearish zero-line crossover OR strong negative opening momentum
+          const crossedNegative = prev.oiDiff >= 0 && cur.oiDiff < 0;
+          const strongNegativeStart = i === 1 && cur.oiDiff <= -120000 && delta < 0 && lastType === null;
+
+          if ((crossedPositive || strongPositiveStart) && lastType !== 'STRONG BUY' && (i - lastIdx >= cooldown || lastType === null)) {
+            const diffTxt = formatOi(cur.oiDiff);
+            signals.push({
+              index: i,
+              type: 'STRONG BUY',
+              time: cur.time,
+              spot: cur.spot,
+              oiDiff: cur.oiDiff,
+              pcr: cur.pcr,
+              reason: crossedPositive
+                ? `OI Diff turned positive (${diffTxt}) — Put writers took control, signaling uptrend`
+                : `Strong positive OI Diff (${diffTxt}) with Put writing momentum`,
+              speech: `Strong Buy signal on ${state.symbol} at ${cur.time}. Open Interest difference turned positive at ${diffTxt} with Put writing driving an uptrend.`
+            });
+            lastType = 'STRONG BUY';
+            lastIdx = i;
+          } else if ((crossedNegative || strongNegativeStart) && lastType !== 'STRONG SELL' && (i - lastIdx >= cooldown || lastType === null)) {
+            const diffTxt = formatOi(cur.oiDiff);
+            signals.push({
+              index: i,
+              type: 'STRONG SELL',
+              time: cur.time,
+              spot: cur.spot,
+              oiDiff: cur.oiDiff,
+              pcr: cur.pcr,
+              reason: crossedNegative
+                ? `OI Diff turned negative (${diffTxt}) — Call writers took control, signaling downtrend`
+                : `Strong negative OI Diff (${diffTxt}) with heavy Call writing pressure`,
+              speech: `Strong Sell signal on ${state.symbol} at ${cur.time}. Open Interest difference turned negative at ${diffTxt} with Call writing pushing a downtrend.`
+            });
+            lastType = 'STRONG SELL';
+            lastIdx = i;
+          }
+        }
+        return signals;
+      }
+
+      function speakText(text) {
+        if (!('speechSynthesis' in window)) {
+          showToast('Voice synthesis is not supported in this browser.', 'error');
+          return;
+        }
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = 'en-IN';
+          utter.rate = 1.02;
+          utter.pitch = 1.0;
+          window.speechSynthesis.speak(utter);
+        } catch (err) {
+          // Ignore browser autoplay restrictions until user interacts
+        }
+      }
+
+      function getCurrentSignalSummary(day) {
+        const signals = detectTradeSignals(day.intervals);
+        const last = day.intervals[day.intervals.length - 1];
+        if (signals.length > 0) {
+          const latest = signals[signals.length - 1];
+          return { latest, signals };
+        }
+        const diffTxt = formatOi(last.oiDiff);
+        if (last.oiDiff > 0) {
+          return {
+            latest: {
+              index: day.intervals.length - 1,
+              type: 'STRONG BUY',
+              time: last.time,
+              spot: last.spot,
+              oiDiff: last.oiDiff,
+              pcr: last.pcr,
+              reason: `OI Diff is positive (${diffTxt}) with Put writing supporting uptrend`,
+              speech: `Strong Buy bias on ${state.symbol}. Open Interest difference is positive at ${diffTxt} with Put writing supporting an uptrend.`
+            },
+            signals
+          };
+        }
+        if (last.oiDiff < 0) {
+          return {
+            latest: {
+              index: day.intervals.length - 1,
+              type: 'STRONG SELL',
+              time: last.time,
+              spot: last.spot,
+              oiDiff: last.oiDiff,
+              pcr: last.pcr,
+              reason: `OI Diff is negative (${diffTxt}) with Call writing pressuring downtrend`,
+              speech: `Strong Sell bias on ${state.symbol}. Open Interest difference is negative at ${diffTxt} with Call writing driving a downtrend.`
+            },
+            signals
+          };
+        }
+        return {
+          latest: {
+            index: day.intervals.length - 1,
+            type: 'NEUTRAL',
+            time: last.time,
+            spot: last.spot,
+            oiDiff: last.oiDiff,
+            pcr: last.pcr,
+            reason: 'OI Diff is near zero — wait for a clear positive or negative crossover',
+            speech: `Neutral on ${state.symbol}. Open Interest difference is near zero. Wait for a clear breakout.`
+          },
+          signals
+        };
+      }
+
+      function renderSignalBanner(day, autoSpeak = false) {
+        const { latest } = getCurrentSignalSummary(day);
+        const banner = document.getElementById('signalBanner');
+        const pill = document.getElementById('signalPill');
+        const pillText = document.getElementById('signalPillText');
+        const headline = document.getElementById('signalHeadline');
+        const reason = document.getElementById('signalReason');
+
+        if (latest.type === 'STRONG BUY') {
+          banner.className = 'glass-card rounded-2xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-emerald-500';
+          pill.className = 'shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold tracking-wide bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+          pillText.textContent = '▲ STRONG BUY';
+        } else if (latest.type === 'STRONG SELL') {
+          banner.className = 'glass-card rounded-2xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-rose-500';
+          pill.className = 'shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold tracking-wide bg-rose-500/20 text-rose-300 border border-rose-500/40';
+          pillText.textContent = '▼ STRONG SELL';
+        } else {
+          banner.className = 'glass-card rounded-2xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-amber-500';
+          pill.className = 'shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold tracking-wide bg-amber-500/15 text-amber-300 border border-amber-500/35';
+          pillText.textContent = '● NEUTRAL';
+        }
+
+        headline.textContent = `${state.symbol} · ${latest.time} IST · Spot ${latest.spot.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        reason.textContent = latest.reason;
+
+        const sigKey = `${state.symbol}_${day.date}_${latest.time}_${latest.type}`;
+        if (autoSpeak && state.voiceEnabled && latest.type !== 'NEUTRAL' && sigKey !== state.lastSpokenKey) {
+          state.lastSpokenKey = sigKey;
+          speakText(latest.speech);
+        }
+      }
+
+      function showToast(msg, type = 'info') {
+        const container = document.getElementById('toastContainer');
+        const el = document.createElement('div');
+        const colors = type === 'success'
+          ? 'border-emerald-500/40 bg-emerald-950/95 text-emerald-200'
+          : type === 'error'
+          ? 'border-rose-500/40 bg-rose-950/95 text-rose-200'
+          : 'border-sky-500/40 bg-slate-900/95 text-sky-200';
+        el.className = `pointer-events-auto rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-xl transition-all duration-300 ${colors}`;
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          setTimeout(() => el.remove(), 300);
+        }, 3200);
+      }
+
+      // ============================================================
+      // 5. LIVE 5-MINUTE TICK SIMULATION & REMOTE FETCH
+      // ============================================================
+      function appendSimulated5mTick() {
+        const day = getCurrentDay();
+        if (!day || day.intervals.length === 0) return;
+
+        // Only append if selected date is the latest date and before 15:30
+        const latestDate = getDatesForSymbol(state.symbol)[0];
+        if (state.date !== latestDate) return;
+
+        const last = day.intervals[day.intervals.length - 1];
+        const [hhStr, mmStr] = last.time.split(':');
+        const nextMins = Number(hhStr) * 60 + Number(mmStr) + state.intervalMins;
+        if (nextMins > 15 * 60 + 30) {
+          if (state.isLive && state.dataSource === 'demo') {
+            toggleLiveEngine(false);
+            showToast('Market closed at 15:30 IST for this session. Switch dates or reset to replay.', 'info');
+          }
+          return;
+        }
+
+        const cfg = SYMBOLS[state.symbol];
+        const nextTime = `${String(Math.floor(nextMins / 60)).padStart(2, '0')}:${String(nextMins % 60).padStart(2, '0')}`;
+        const drift = (Math.random() - 0.47) * cfg.step * 0.35;
+        const spot = Number((last.spot + drift).toFixed(2));
+        const dCe = Math.round((Math.random() - 0.46) * 165000);
+        const dPe = Math.round((Math.random() - 0.44) * 165000);
+        const ceChg = last.ceChg + dCe;
+        const peChg = last.peChg + dPe;
+        const ceOi = Math.max(800000, last.ceOi + dCe);
+        const peOi = Math.max(800000, last.peOi + dPe);
+        const oiDiff = peChg - ceChg;
+        const pcr = Number((peOi / Math.max(1, ceOi)).toFixed(2));
+
+        day.intervals.push({ time: nextTime, spot, ceOi, peOi, ceChg, peChg, oiDiff, pcr });
+
+        // Slightly nudge strike-wise OI near ATM
+        const atm = Math.round(spot / cfg.step) * cfg.step;
+        day.strikes.forEach((s) => {
+          if (Math.abs(s.strike - atm) <= cfg.step * 4) {
+            const cDelta = Math.round((Math.random() - 0.45) * 28000);
+            const pDelta = Math.round((Math.random() - 0.43) * 28000);
+            s.ceChg += cDelta;
+            s.ceOi = Math.max(5000, s.ceOi + cDelta);
+            s.peChg += pDelta;
+            s.peOi = Math.max(5000, s.peOi + pDelta);
+          }
+        });
+        day.maxPain = computeMaxPain(day.strikes);
+        renderAll(true);
+      }
+
+      async function fetchGithubData(silent = false) {
+        const base = state.githubBase.replace(/\/+$/, '');
+        if (!base) return;
+        if (!base.startsWith('./') && !base.startsWith('https://')) {
+          showToast('Use a relative ./data path or an https:// URL.', 'error');
+          return;
+        }
+        try {
+          const manifestRes = await fetch(`${base}/manifest.json`, { cache: 'no-store' });
+          if (!manifestRes.ok) throw new Error(`manifest.json returned ${manifestRes.status}`);
+          const manifest = await manifestRes.json();
+          const symDates = (manifest.dates && manifest.dates[state.symbol]) || [];
+          if (symDates.length === 0) throw new Error(`No ${state.symbol} dates in manifest.json`);
+
+          const recentDates = symDates.slice(0, 5);
+          const targetDate = recentDates.includes(state.date) ? state.date : recentDates[0];
+          if (!state.store[state.symbol]) state.store[state.symbol] = {};
+
+          const fetched = await Promise.all(recentDates.map(async (dt) => {
+            try {
+              const r = await fetch(`${base}/${state.symbol}_${dt}.json`, { cache: 'no-store' });
+              if (!r.ok) return null;
+              return { dt, json: await r.json() };
+            } catch (e) {
+              return null;
+            }
+          }));
+
+          const valid = fetched.filter(Boolean);
+          if (valid.length === 0) throw new Error(`No readable day files for ${state.symbol}`);
+          valid.forEach(({ dt, json }) => {
+            state.store[state.symbol][dt] = json;
+          });
+          state.date = state.store[state.symbol][targetDate] ? targetDate : valid[0].dt;
+          state.dataSource = 'github';
+          populateDateSelect();
+          renderAll();
+          if (!silent) showToast(`Synced ${state.symbol} (${targetDate}) from GitHub data.`, 'success');
+        } catch (err) {
+          if (!silent) {
+            showToast(`Could not load GitHub JSON (${err.message}). Staying in Demo mode.`, 'error');
+          }
+        }
+      }
+
+      async function fetchCustomEndpoint() {
+        const url = state.customUrl.trim();
+        if (!url.startsWith('https://')) {
+          showToast('Endpoint must start with https://', 'error');
+          return;
+        }
+        try {
+          const res = await fetch(url, { cache: 'no-store' });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (!data || !Array.isArray(data.intervals) || data.intervals.length === 0) {
+            throw new Error('JSON must include an "intervals" array');
+          }
+          const sym = data.symbol && SYMBOLS[data.symbol] ? data.symbol : state.symbol;
+          const dt = data.date || getRecentTradingDates(1)[0];
+          if (!state.store[sym]) state.store[sym] = {};
+          state.store[sym][dt] = data;
+          state.symbol = sym;
+          state.date = dt;
+          state.dataSource = 'custom';
+          document.getElementById('symbolSelect').value = sym;
+          populateDateSelect();
+          renderAll();
+          showToast(`Loaded live data for ${sym} (${dt}).`, 'success');
+        } catch (err) {
+          showToast(`Custom fetch failed: ${err.message}`, 'error');
+        }
+      }
+
+      function toggleLiveEngine(forceState) {
+        state.isLive = typeof forceState === 'boolean' ? forceState : !state.isLive;
+        if (state.timerId) {
+          clearInterval(state.timerId);
+          state.timerId = null;
+        }
+        if (state.isLive) {
+          const pollMs = state.intervalMins * 60 * 1000;
+          if (state.dataSource === 'demo') {
+            state.timerId = setInterval(appendSimulated5mTick, state.intervalMins === 3 ? 2500 : 3500);
+          } else if (state.dataSource === 'github') {
+            state.timerId = setInterval(() => fetchGithubData(true), pollMs);
+          } else if (state.dataSource === 'custom') {
+            state.timerId = setInterval(fetchCustomEndpoint, pollMs);
+          }
+        }
+        updateHeaderStatus();
+      }
+
+      // ============================================================
+      // 6. UI RENDERERS
+      // ============================================================
+      function updateHeaderStatus() {
+        const badge = document.getElementById('statusBadge');
+        const dot = document.getElementById('statusDot');
+        const text = document.getElementById('statusText');
+        const label = document.getElementById('toggleLiveLabel');
+        const icon = document.getElementById('toggleLiveIcon');
+        const banner = document.getElementById('sourceBannerText');
+
+        const m = state.intervalMins;
+        if (state.dataSource === 'github') {
+          text.textContent = state.isLive ? `GITHUB ${m}M` : 'GITHUB PAUSED';
+          banner.innerHTML = `Connected to <strong>GitHub Repo JSON</strong> (<code class="text-sky-300">${state.githubBase}</code>). Auto-refreshes every ${m} minutes during market hours.`;
+        } else if (state.dataSource === 'custom') {
+          text.textContent = state.isLive ? `API ${m}M` : 'API PAUSED';
+          banner.innerHTML = `Connected to <strong>Custom HTTPS API</strong>. Polling every ${m} minutes.`;
+        } else {
+          text.textContent = state.isLive ? `DEMO ${m}M` : 'PAUSED';
+          banner.innerHTML = `Running in <strong>Demo Live Mode (${m}-min)</strong> with realistic NSE OI data across 5 trading dates. Open <strong>GitHub Live Setup</strong> to deploy automated live NSE fetching on GitHub Pages.`;
+        }
+        document.getElementById('stepBtnLabel').textContent = `+${m}m`;
+        document.getElementById('tabIntradayLabel').textContent = `${m}-Min`;
+        document.getElementById('oiDiffChartTitle').textContent = `Intraday OI Difference Graph (Every ${m} Min)`;
+        document.getElementById('deltaModeBtn').textContent = `${m}m Delta Bars`;
+        document.getElementById('cePeChartTitle').textContent = `Call OI Change vs Put OI Change (${m}-Min)`;
+        document.getElementById('pcrChartTitle').textContent = `Intraday PCR Trend (${m}-Min)`;
+        document.getElementById('logTableTitle').textContent = `${m}-Minute Intraday OI Log`;
+        document.getElementById('logTableSubtitle').textContent = `Newest snapshots at top — exact ${m}-min timestamps in IST`;
+        document.getElementById('deltaColHeader').textContent = `${m}m Diff Δ`;
+
+        if (state.isLive) {
+          badge.className = 'inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300 border border-emerald-500/30';
+          dot.className = 'h-1.5 w-1.5 rounded-full bg-emerald-400 live-dot';
+          label.textContent = 'Pause';
+          icon.setAttribute('data-lucide', 'pause');
+        } else {
+          badge.className = 'inline-flex items-center gap-1.5 rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-slate-300 border border-slate-700';
+          dot.className = 'h-1.5 w-1.5 rounded-full bg-slate-400';
+          label.textContent = 'Resume';
+          icon.setAttribute('data-lucide', 'play');
+        }
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function populateDateSelect() {
+        const select = document.getElementById('dateSelect');
+        const dates = getDatesForSymbol(state.symbol);
+        select.innerHTML = '';
+        dates.forEach((d, idx) => {
+          const opt = document.createElement('option');
+          opt.value = d;
+          opt.textContent = idx === 0 ? `${d} (Latest)` : d;
+          if (d === state.date) opt.selected = true;
+          select.appendChild(opt);
+        });
+      }
+
+      function populateExpirySelect() {
+        const select = document.getElementById('expirySelect');
+        const exps = SYMBOLS[state.symbol].expiries;
+        select.innerHTML = '';
+        exps.forEach((e) => {
+          const opt = document.createElement('option');
+          opt.value = e;
+          opt.textContent = e;
+          if (e === state.expiry) opt.selected = true;
+          select.appendChild(opt);
+        });
+      }
+
+      function renderKpis(day) {
+        const last = day.intervals[day.intervals.length - 1];
+        const prev = day.intervals.length > 1 ? day.intervals[day.intervals.length - 2] : last;
+        const cfg = SYMBOLS[state.symbol];
+        const atm = Math.round(last.spot / cfg.step) * cfg.step;
+
+        const spotDiff = last.spot - day.openSpot;
+        const spotPct = day.openSpot ? (spotDiff / day.openSpot) * 100 : 0;
+
+        document.getElementById('kpiSpotTitle').textContent = `${state.symbol} SPOT`;
+        document.getElementById('kpiAtmBadge').textContent = `ATM ${atm}`;
+        document.getElementById('kpiSpotPrice').textContent = last.spot.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const spotChgEl = document.getElementById('kpiSpotChange');
+        spotChgEl.textContent = `${spotDiff >= 0 ? '+' : ''}${spotDiff.toFixed(2)} (${spotPct >= 0 ? '+' : ''}${spotPct.toFixed(2)}%)`;
+        spotChgEl.className = `mt-1 text-xs font-mono-num ${spotDiff >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+        const diffDelta = last.oiDiff - prev.oiDiff;
+        const sig = classifySignal(last.oiDiff, diffDelta);
+        const oiDiffEl = document.getElementById('kpiOiDiff');
+        oiDiffEl.textContent = formatOi(last.oiDiff);
+        oiDiffEl.className = `mt-1.5 text-xl sm:text-2xl font-bold font-mono-num ${last.oiDiff >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+        const biasBadge = document.getElementById('kpiBiasBadge');
+        biasBadge.textContent = sig.label;
+        biasBadge.className = `rounded px-1.5 py-0.5 text-[10px] font-semibold border ${sig.cls}`;
+        document.getElementById('kpiOiDiffDelta').textContent = `${state.intervalMins}m Δ: ${formatOi(diffDelta)}`;
+
+        const chgPcr = Math.abs(last.ceChg) > 0 ? (last.peChg / Math.abs(last.ceChg)) : 1.0;
+        document.getElementById('kpiPcr').textContent = last.pcr.toFixed(2);
+        document.getElementById('kpiChgPcr').textContent = `Chg: ${Number.isFinite(chgPcr) ? chgPcr.toFixed(2) : '--'}`;
+        document.getElementById('kpiPcrHint').textContent = last.pcr >= 1.15 ? 'Bullish Put Support' : last.pcr <= 0.85 ? 'Bearish Call Overhead' : 'Balanced / Rangebound';
+
+        // Support & Resistance from Strikes
+        let maxCe = { strike: 0, ceOi: -1 };
+        let maxPe = { strike: 0, peOi: -1 };
+        (day.strikes || []).forEach((s) => {
+          if (s.ceOi > maxCe.ceOi) maxCe = s;
+          if (s.peOi > maxPe.peOi) maxPe = s;
+        });
+        document.getElementById('kpiResistance').textContent = maxCe.strike ? `${maxCe.strike} (${formatOiUnsigned(maxCe.ceOi)})` : '--';
+        document.getElementById('kpiSupport').textContent = maxPe.strike ? `${maxPe.strike} (${formatOiUnsigned(maxPe.peOi)})` : '--';
+
+        const mp = day.maxPain || computeMaxPain(day.strikes);
+        const mpDist = mp - last.spot;
+        document.getElementById('kpiMaxPain').textContent = mp ? mp.toLocaleString('en-IN') : '--';
+        document.getElementById('kpiMaxPainDist').textContent = mp ? `${mpDist >= 0 ? '+' : ''}${mpDist.toFixed(0)} pts from spot` : '--';
+
+        document.getElementById('lastUpdatedText').textContent = `${last.time} IST (${day.date})`;
+        document.getElementById('chartDateTag').textContent = `${state.symbol} · ${day.date}`;
+      }
+
+      function getViewportBounds(totalLen) {
+        const maxIdx = Math.max(0, totalLen - 1);
+        if (state.viewStart === null || state.viewEnd === null) {
+          return { start: 0, end: maxIdx };
+        }
+        const minSpan = Math.min(5, maxIdx);
+        let start = Math.max(0, Math.min(maxIdx - minSpan, Math.round(state.viewStart)));
+        let end = Math.max(start + minSpan, Math.min(maxIdx, Math.round(state.viewEnd)));
+        return { start, end };
+      }
+
+      function syncViewportControls(day) {
+        if (!day || !day.intervals.length) return;
+        const total = day.intervals.length;
+        const { start, end } = getViewportBounds(total);
+        const span = end - start;
+        const maxStart = Math.max(0, total - 1 - span);
+        const slider = document.getElementById('chartPanSlider');
+        const label = document.getElementById('viewportRangeLabel');
+        if (slider) {
+          slider.min = '0';
+          slider.max = String(maxStart);
+          slider.value = String(start);
+          slider.disabled = maxStart === 0;
+          slider.style.opacity = maxStart === 0 ? '0.45' : '1';
+        }
+        if (label) {
+          label.textContent = `${day.intervals[start].time} – ${day.intervals[end].time} IST`;
+        }
+      }
+
+      function applySyncedViewport(start, end) {
+        const day = getCurrentDay();
+        if (!day || day.intervals.length < 2) return;
+        const maxIdx = day.intervals.length - 1;
+        const minSpan = Math.min(5, maxIdx);
+        let sIdx = Math.round(start);
+        let eIdx = Math.round(end);
+        if (eIdx - sIdx < minSpan) {
+          const mid = (sIdx + eIdx) / 2;
+          sIdx = Math.round(mid - minSpan / 2);
+          eIdx = sIdx + minSpan;
+        }
+        if (sIdx < 0) { eIdx -= sIdx; sIdx = 0; }
+        if (eIdx > maxIdx) { sIdx -= (eIdx - maxIdx); eIdx = maxIdx; }
+        sIdx = Math.max(0, sIdx);
+        eIdx = Math.min(maxIdx, eIdx);
+
+        state.viewStart = (sIdx === 0 && eIdx === maxIdx) ? null : sIdx;
+        state.viewEnd = (sIdx === 0 && eIdx === maxIdx) ? null : eIdx;
+
+        [charts.oiDiff, charts.cePe, charts.pcr].forEach((ch) => {
+          if (!ch) return;
+          ch.options.scales.x.min = sIdx;
+          ch.options.scales.x.max = eIdx;
+          ch.update('none');
+        });
+        syncViewportControls(day);
+      }
+
+      function zoomViewport(factor, anchorRatio = 0.5) {
+        const day = getCurrentDay();
+        if (!day || day.intervals.length < 2) return;
+        const total = day.intervals.length;
+        const { start, end } = getViewportBounds(total);
+        const curSpan = Math.max(5, end - start);
+        const maxSpan = total - 1;
+        const newSpan = Math.max(Math.min(5, maxSpan), Math.min(maxSpan, Math.round(curSpan * factor)));
+        const anchor = start + curSpan * anchorRatio;
+        const newStart = anchor - newSpan * anchorRatio;
+        const newEnd = newStart + newSpan;
+        applySyncedViewport(newStart, newEnd);
+      }
+
+      function attachTradingViewInteractions(canvasId) {
+        const canvas = document.getElementById(canvasId);
+        if (!canvas || canvas.dataset.tvBound === '1') return;
+        canvas.dataset.tvBound = '1';
+
+        let dragging = false;
+        let dragStartX = 0;
+        let dragInitialStart = 0;
+        let dragInitialEnd = 0;
+
+        canvas.addEventListener('wheel', (e) => {
+          const day = getCurrentDay();
+          if (!day || day.intervals.length < 6) return;
+          e.preventDefault();
+          const rect = canvas.getBoundingClientRect();
+          const relX = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+          const factor = e.deltaY < 0 ? 0.8 : 1.25;
+          zoomViewport(factor, relX);
+        }, { passive: false });
+
+        canvas.addEventListener('pointerdown', (e) => {
+          const day = getCurrentDay();
+          if (!day || day.intervals.length < 2) return;
+          dragging = true;
+          dragStartX = e.clientX;
+          const bounds = getViewportBounds(day.intervals.length);
+          dragInitialStart = bounds.start;
+          dragInitialEnd = bounds.end;
+          try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+          if (!dragging) return;
+          const day = getCurrentDay();
+          if (!day || day.intervals.length < 2) return;
+          const rect = canvas.getBoundingClientRect();
+          const span = Math.max(1, dragInitialEnd - dragInitialStart);
+          const dx = e.clientX - dragStartX;
+          const shiftBars = Math.round((-dx / Math.max(1, rect.width)) * span);
+          const maxIdx = day.intervals.length - 1;
+          let nextStart = dragInitialStart + shiftBars;
+          let nextEnd = dragInitialEnd + shiftBars;
+          if (nextStart < 0) { nextEnd -= nextStart; nextStart = 0; }
+          if (nextEnd > maxIdx) { nextStart -= (nextEnd - maxIdx); nextEnd = maxIdx; }
+          applySyncedViewport(nextStart, nextEnd);
+        });
+
+        const endDrag = (e) => {
+          if (!dragging) return;
+          dragging = false;
+          try { canvas.releasePointerCapture(e.pointerId); } catch (err) {}
+        };
+        canvas.addEventListener('pointerup', endDrag);
+        canvas.addEventListener('pointercancel', endDrag);
+
+        canvas.addEventListener('dblclick', () => {
+          state.timeWindow = 'all';
+          state.viewStart = null;
+          state.viewEnd = null;
+          const day = getCurrentDay();
+          if (day) applySyncedViewport(0, day.intervals.length - 1);
+          showToast('Reset chart zoom to full day.', 'info');
+        });
+      }
+
+      function renderIntradayCharts(day) {
+        const rows = day.intervals;
+        const { start: vStart, end: vEnd } = getViewportBounds(rows.length);
+        const labels = rows.map((r) => r.time);
+        const diffData = rows.map((r) => scaleOi(r.oiDiff));
+        const deltaData = rows.map((r, i) => {
+          const prevVal = i === 0 ? r.oiDiff : rows[i - 1].oiDiff;
+          return scaleOi(r.oiDiff - prevVal);
+        });
+        const spotData = rows.map((r) => r.spot);
+        const ceData = rows.map((r) => scaleOi(r.ceChg));
+        const peData = rows.map((r) => scaleOi(r.peChg));
+        const pcrData = rows.map((r) => r.pcr);
+        const unitLabel = getUnitSuffix();
+        const { barRegimes, zones: regimeZones } = computeRegimeZones(rows);
+
+        // 1. Primary OI Difference Chart
+        const diffCtx = document.getElementById('oiDiffChart').getContext('2d');
+        if (charts.oiDiff) charts.oiDiff.destroy();
+
+        const datasets = [];
+        if (state.chartMode === 'cumulative') {
+          datasets.push({
+            type: 'line',
+            label: `Net OI Diff (${unitLabel})`,
+            data: diffData,
+            yAxisID: 'y',
+            borderWidth: 2.5,
+            pointRadius: 2,
+            pointHoverRadius: 5,
+            tension: 0.25,
+            fill: false,
+            pointBackgroundColor: barRegimes.map((r) => r === 'BULLISH' ? '#34d399' : r === 'BEARISH' ? '#fb7185' : '#fbbf24'),
+            pointBorderColor: '#090d16',
+            segment: {
+              borderColor: (ctx) => {
+                const r = barRegimes[ctx.p1DataIndex] || 'CHOPPY';
+                if (r === 'BULLISH') return '#34d399';
+                if (r === 'BEARISH') return '#fb7185';
+                return '#fbbf24';
+              }
+            },
+            borderColor: '#fbbf24'
+          });
+        } else {
+          datasets.push({
+            type: 'bar',
+            label: `${state.intervalMins}-Min OI Diff Δ (${unitLabel})`,
+            data: deltaData,
+            yAxisID: 'y',
+            borderRadius: 4,
+            backgroundColor: deltaData.map((v) => (v >= 0 ? 'rgba(16, 185, 129, 0.78)' : 'rgba(244, 63, 94, 0.78)'))
+          });
+        }
+
+        if (state.showSpot) {
+          datasets.push({
+            type: 'line',
+            label: `${state.symbol} Spot`,
+            data: spotData,
+            yAxisID: 'y1',
+            borderColor: '#f59e0b',
+            backgroundColor: '#f59e0b',
+            borderWidth: 1.8,
+            borderDash: [4, 3],
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            tension: 0.2
+          });
+        }
+
+        const regimeZonesPlugin = {
+          id: 'regimeZones',
+          beforeDatasetsDraw(chart) {
+            if (!state.showRegimes || !regimeZones.length) return;
+            const { ctx, chartArea, scales } = chart;
+            const xScale = scales.x;
+            if (!xScale || !chartArea) return;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(chartArea.left, chartArea.top, chartArea.right - chartArea.left, chartArea.bottom - chartArea.top);
+            ctx.clip();
+
+            regimeZones.forEach((z) => {
+              const x1Raw = xScale.getPixelForValue(z.start);
+              const x2Raw = z.end < rows.length - 1 ? xScale.getPixelForValue(z.end + 1) : chartArea.right;
+              const x1 = Math.max(chartArea.left, x1Raw);
+              const x2 = Math.min(chartArea.right, x2Raw);
+              const w = x2 - x1;
+              if (w <= 1) return;
+
+              const style = z.regime === 'BULLISH'
+                ? { bg: 'rgba(16, 185, 129, 0.14)', bar: '#10b981', text: '#6ee7b7', label: '▲ BULLISH', short: '▲ BULL' }
+                : z.regime === 'BEARISH'
+                ? { bg: 'rgba(244, 63, 94, 0.14)', bar: '#f43f5e', text: '#fda4af', label: '▼ BEARISH', short: '▼ BEAR' }
+                : { bg: 'rgba(245, 158, 11, 0.13)', bar: '#f59e0b', text: '#fcd34d', label: '◆ CHOPPY / CONSOL.', short: '◆ CHOPPY' };
+
+              // Vertical tinted background band
+              ctx.fillStyle = style.bg;
+              ctx.fillRect(x1, chartArea.top, w, chartArea.bottom - chartArea.top);
+
+              // Top colored regime bar
+              ctx.fillStyle = style.bar;
+              ctx.fillRect(x1, chartArea.top, w, 3);
+
+              // Top outlined regime pill badge (like TradingView overlay)
+              const txt = w >= 122 ? style.label : w >= 68 ? style.short : '';
+              if (txt) {
+                ctx.font = '700 9.5px "Inter", sans-serif';
+                const tw = ctx.measureText(txt).width;
+                const pw = tw + 12;
+                const ph = 18;
+                const px = x1 + (w - pw) / 2;
+                const py = chartArea.top + 8;
+
+                ctx.fillStyle = 'rgba(9, 13, 22, 0.85)';
+                ctx.strokeStyle = style.bar;
+                ctx.lineWidth = 1.25;
+                ctx.beginPath();
+                if (ctx.roundRect) ctx.roundRect(px, py, pw, ph, 4);
+                else ctx.rect(px, py, pw, ph);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = style.text;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(txt, px + pw / 2, py + ph / 2 + 0.5);
+              }
+            });
+
+            ctx.restore();
+          }
+        };
+
+        const oiDiffVerticalLabelsPlugin = {
+          id: 'oiDiffVerticalLabels',
+          afterDatasetsDraw(chart) {
+            if (!state.showLabels) return;
+            const meta = chart.getDatasetMeta(0);
+            if (!meta || !meta.data || meta.data.length === 0) return;
+            const { ctx, chartArea } = chart;
+            const rawData = chart.data.datasets[0].data;
+            const minX = chart.scales.x.min ?? 0;
+            const maxX = chart.scales.x.max ?? (rawData.length - 1);
+
+            ctx.save();
+            ctx.font = '600 10px "JetBrains Mono", ui-monospace, monospace';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+
+            let lastDrawnX = -Infinity;
+            const minPixelGap = 18;
+
+            for (let i = Math.max(0, Math.floor(minX)); i <= Math.min(rawData.length - 1, Math.ceil(maxX)); i++) {
+              const pt = meta.data[i];
+              const val = rawData[i];
+              if (!pt || !Number.isFinite(val)) continue;
+              const x = pt.x;
+              const y = pt.y;
+              if (x < chartArea.left - 2 || x > chartArea.right + 2) continue;
+              if (x - lastDrawnX < minPixelGap) continue;
+              lastDrawnX = x;
+
+              const sign = val > 0 ? '+' : '';
+              const dec = state.unitMode === 'K' ? 1 : 2;
+              const text = `${sign}${Number(val).toFixed(dec)}${unitLabel}`;
+              const labelY = Math.max(chartArea.top + 48, y - 9);
+
+              ctx.save();
+              ctx.translate(x + 2, labelY);
+              ctx.rotate(-Math.PI / 4);
+              ctx.lineWidth = 3;
+              ctx.strokeStyle = 'rgba(9, 13, 22, 0.9)';
+              ctx.strokeText(text, 0, 0);
+              ctx.fillStyle = val >= 0 ? '#6ee7b7' : '#fda4af';
+              ctx.fillText(text, 0, 0);
+              ctx.restore();
+            }
+            // Draw STRONG BUY / STRONG SELL crossover badges directly on the chart
+            if (state.showSignals) {
+              const tradeSignals = detectTradeSignals(day.intervals);
+              tradeSignals.forEach((sig) => {
+                const pt = meta.data[sig.index];
+                if (!pt) return;
+                const x = pt.x;
+                const y = pt.y;
+                if (x < chartArea.left - 4 || x > chartArea.right + 4) return;
+
+                const isBuy = sig.type === 'STRONG BUY';
+                const badgeText = isBuy ? '▲ STRONG BUY' : '▼ STRONG SELL';
+                const fillBg = isBuy ? '#10b981' : '#f43f5e';
+                const strokeRing = isBuy ? '#a7f3d0' : '#fecdd3';
+
+                // Highlight ring on the signal candle
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(x, y, 6.5, 0, Math.PI * 2);
+                ctx.fillStyle = fillBg;
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = strokeRing;
+                ctx.stroke();
+
+                // Pill callout placed cleanly below (for BUY) or above (for SELL)
+                ctx.font = '700 10px "Inter", sans-serif';
+                const padX = 7;
+                const textW = ctx.measureText(badgeText).width;
+                const boxW = textW + padX * 2;
+                const boxH = 20;
+                const clampedX = Math.max(chartArea.left + boxW / 2 + 4, Math.min(chartArea.right - boxW / 2 - 4, x));
+                let boxY = isBuy ? y + 14 : y - boxH - 14;
+                if (boxY + boxH > chartArea.bottom - 4) boxY = y - boxH - 14;
+                if (boxY < chartArea.top + 4) boxY = y + 14;
+
+                const bx = clampedX - boxW / 2;
+                ctx.beginPath();
+                if (ctx.roundRect) {
+                  ctx.roundRect(bx, boxY, boxW, boxH, 6);
+                } else {
+                  ctx.rect(bx, boxY, boxW, boxH);
+                }
+                ctx.fillStyle = fillBg;
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+                ctx.shadowBlur = 8;
+                ctx.fill();
+                ctx.shadowBlur = 0;
+
+                ctx.fillStyle = '#090d16';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(badgeText, clampedX, boxY + boxH / 2 + 0.5);
+                ctx.restore();
+              });
+            }
+
+            // Draw live current OI Diff value pill on left Y-axis (like TradingView price tag)
+            const lastVal = rawData[rawData.length - 1];
+            const lastRegime = barRegimes[barRegimes.length - 1] || 'CHOPPY';
+            if (Number.isFinite(lastVal) && chart.scales.y) {
+              const py = Math.max(chartArea.top + 10, Math.min(chartArea.bottom - 10, chart.scales.y.getPixelForValue(lastVal)));
+              const dec = state.unitMode === 'K' ? 1 : 2;
+              const tagTxt = `${lastVal > 0 ? '+' : ''}${Number(lastVal).toFixed(dec)}${unitLabel}`;
+              const tagBg = lastRegime === 'BULLISH' ? '#10b981' : lastRegime === 'BEARISH' ? '#f43f5e' : '#f59e0b';
+              ctx.save();
+              ctx.font = '700 10px "JetBrains Mono", monospace';
+              const tw = ctx.measureText(tagTxt).width;
+              const bw = tw + 10;
+              const bh = 18;
+              const bx = Math.max(2, chartArea.left - bw - 4);
+              ctx.fillStyle = tagBg;
+              ctx.beginPath();
+              if (ctx.roundRect) ctx.roundRect(bx, py - bh / 2, bw, bh, 4);
+              else ctx.rect(bx, py - bh / 2, bw, bh);
+              ctx.fill();
+              ctx.fillStyle = '#090d16';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(tagTxt, bx + bw / 2, py + 0.5);
+              ctx.restore();
+            }
+
+            ctx.restore();
+          }
+        };
+
+        charts.oiDiff = new Chart(diffCtx, {
+          data: { labels, datasets },
+          plugins: [regimeZonesPlugin, oiDiffVerticalLabelsPlugin],
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            layout: { padding: { top: 44 } },
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { labels: { color: '#cbd5e1', font: { size: 11 } } },
+              tooltip: {
+                backgroundColor: '#0f172a',
+                borderColor: '#334155',
+                borderWidth: 1,
+                titleColor: '#f8fafc',
+                bodyColor: '#cbd5e1'
+              }
+            },
+            animation: { duration: 180 },
+            scales: {
+              x: {
+                min: vStart,
+                max: vEnd,
+                ticks: { color: '#94a3b8', maxTicksLimit: 12, font: { size: 11 } },
+                grid: { color: 'rgba(51, 65, 85, 0.25)' }
+              },
+              y: {
+                position: 'left',
+                grace: '16%',
+                ticks: { color: '#94a3b8', font: { size: 11 }, callback: (v) => `${v}${unitLabel}` },
+                grid: { color: 'rgba(51, 65, 85, 0.35)' }
+              },
+              y1: {
+                display: state.showSpot,
+                position: 'right',
+                ticks: { color: '#fbbf24', font: { size: 11 } },
+                grid: { drawOnChartArea: false }
+              }
+            }
+          }
+        });
+
+        // 2. Call vs Put OI Change Chart
+        const cePeCtx = document.getElementById('cePeChart').getContext('2d');
+        if (charts.cePe) charts.cePe.destroy();
+        charts.cePe = new Chart(cePeCtx, {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: `Put OI Chg (${unitLabel})`,
+                data: peData,
+                borderColor: '#10b981',
+                backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                borderWidth: 2,
+                pointRadius: 0,
+                tension: 0.25,
+                fill: true
+              },
+              {
+                label: `Call OI Chg (${unitLabel})`,
+                data: ceData,
+                borderColor: '#f43f5e',
+                backgroundColor: 'rgba(244, 63, 94, 0.1)',
+                borderWidth: 2,
+                pointRadius: 0,
+                tension: 0.25,
+                fill: true
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            animation: { duration: 180 },
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { min: vStart, max: vEnd, ticks: { color: '#94a3b8', maxTicksLimit: 8, font: { size: 10 } }, grid: { color: 'rgba(51, 65, 85, 0.2)' } },
+              y: { ticks: { color: '#94a3b8', font: { size: 10 }, callback: (v) => `${v}${unitLabel}` }, grid: { color: 'rgba(51, 65, 85, 0.3)' } }
+            }
+          }
+        });
+
+        // 3. PCR Trend Chart
+        const pcrCtx = document.getElementById('pcrChart').getContext('2d');
+        if (charts.pcr) charts.pcr.destroy();
+        charts.pcr = new Chart(pcrCtx, {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: 'Intraday PCR',
+                data: pcrData,
+                borderColor: '#38bdf8',
+                backgroundColor: 'rgba(56, 189, 248, 0.12)',
+                borderWidth: 2,
+                pointRadius: 1.5,
+                tension: 0.25,
+                fill: true
+              },
+              {
+                label: 'Neutral (1.0)',
+                data: labels.map(() => 1.0),
+                borderColor: 'rgba(148, 163, 184, 0.5)',
+                borderWidth: 1,
+                borderDash: [4, 4],
+                pointRadius: 0
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            animation: { duration: 180 },
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { min: vStart, max: vEnd, ticks: { color: '#94a3b8', maxTicksLimit: 8, font: { size: 10 } }, grid: { color: 'rgba(51, 65, 85, 0.2)' } },
+              y: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(51, 65, 85, 0.3)' } }
+            }
+          }
+        });
+
+        syncViewportControls(day);
+      }
+
+      function renderIntradayTable(day) {
+        const tbody = document.getElementById('intradayTableBody');
+        const rows = day.intervals;
+        document.getElementById('logCountBadge').textContent = `${rows.length} intervals`;
+
+        const crossoverMap = {};
+        detectTradeSignals(rows).forEach((s) => { crossoverMap[s.index] = s; });
+
+        const html = [];
+        for (let i = rows.length - 1; i >= 0; i--) {
+          const r = rows[i];
+          const prev = i > 0 ? rows[i - 1] : r;
+          const delta = r.oiDiff - prev.oiDiff;
+          const cross = crossoverMap[i];
+          const sig = cross
+            ? (cross.type === 'STRONG BUY'
+              ? { label: '▲ STRONG BUY', cls: 'bg-emerald-500/25 text-emerald-200 border-emerald-400/60' }
+              : { label: '▼ STRONG SELL', cls: 'bg-rose-500/25 text-rose-200 border-rose-400/60' })
+            : classifySignal(r.oiDiff, delta);
+          html.push(`
+            <tr class="${cross ? (cross.type === 'STRONG BUY' ? 'bg-emerald-500/10' : 'bg-rose-500/10') : 'hover:bg-slate-800/45'} transition">
+              <td class="px-4 py-2 text-slate-200 font-semibold">${r.time}</td>
+              <td class="px-4 py-2 text-right text-white">${r.spot.toFixed(2)}</td>
+              <td class="px-4 py-2 text-right text-rose-300">${formatOi(r.ceChg)}</td>
+              <td class="px-4 py-2 text-right text-emerald-300">${formatOi(r.peChg)}</td>
+              <td class="px-4 py-2 text-right font-semibold ${r.oiDiff >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${formatOi(r.oiDiff)}</td>
+              <td class="px-4 py-2 text-right ${delta >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${formatOi(delta)}</td>
+              <td class="px-4 py-2 text-right text-sky-300">${r.pcr.toFixed(2)}</td>
+              <td class="px-4 py-2 text-center">
+                <span class="inline-block rounded px-2 py-0.5 text-[10px] font-sans font-semibold border ${sig.cls}">${sig.label}</span>
+              </td>
+            </tr>
+          `);
+        }
+        tbody.innerHTML = html.join('');
+      }
+
+      function renderStrikesTab(day) {
+        const last = day.intervals[day.intervals.length - 1];
+        const cfg = SYMBOLS[state.symbol];
+        const atm = Math.round(last.spot / cfg.step) * cfg.step;
+        const strikes = (day.strikes || []).filter((s) => Math.abs(s.strike - atm) <= state.strikeRange * cfg.step);
+        const unitLabel = getUnitSuffix();
+
+        const ctx = document.getElementById('strikeOiChart').getContext('2d');
+        if (charts.strike) charts.strike.destroy();
+
+        const labels = strikes.map((s) => (s.strike === atm ? `${s.strike} (ATM)` : String(s.strike)));
+        const ceVals = strikes.map((s) => scaleOi(state.strikeMetric === 'change' ? s.ceChg : s.ceOi));
+        const peVals = strikes.map((s) => scaleOi(state.strikeMetric === 'change' ? s.peChg : s.peOi));
+
+        charts.strike = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [
+              { label: `Call ${state.strikeMetric === 'change' ? 'OI Chg' : 'Total OI'} (${unitLabel})`, data: ceVals, backgroundColor: 'rgba(244, 63, 94, 0.8)', borderRadius: 3 },
+              { label: `Put ${state.strikeMetric === 'change' ? 'OI Chg' : 'Total OI'} (${unitLabel})`, data: peVals, backgroundColor: 'rgba(16, 185, 129, 0.8)', borderRadius: 3 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
+            scales: {
+              x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { display: false } },
+              y: { ticks: { color: '#94a3b8', font: { size: 11 }, callback: (v) => `${v}${unitLabel}` }, grid: { color: 'rgba(51, 65, 85, 0.3)' } }
+            }
+          }
+        });
+
+        // Option Chain Table
+        document.getElementById('chainSnapshotMeta').textContent = `${state.symbol} · ${day.date} ${last.time} IST · Exp ${day.expiry}`;
+        const maxOi = Math.max(1, ...strikes.map((s) => Math.max(s.ceOi, s.peOi)));
+        const body = document.getElementById('optionChainBody');
+        body.innerHTML = strikes.map((s) => {
+          const isAtm = s.strike === atm;
+          const cePct = Math.min(100, Math.round((s.ceOi / maxOi) * 100));
+          const pePct = Math.min(100, Math.round((s.peOi / maxOi) * 100));
+          return `
+            <tr class="${isAtm ? 'bg-amber-500/10' : 'hover:bg-slate-800/40'} transition">
+              <td class="px-3 py-2 text-right relative">
+                <div class="absolute inset-y-1 right-0 bg-rose-500/15 rounded-l" style="width:${cePct}%"></div>
+                <span class="relative text-slate-200">${formatOiUnsigned(s.ceOi)}</span>
+              </td>
+              <td class="px-3 py-2 text-right ${s.ceChg >= 0 ? 'text-rose-300' : 'text-emerald-300'}">${formatOi(s.ceChg)}</td>
+              <td class="px-3 py-2 text-right text-slate-300">${s.ceLtp.toFixed(2)}</td>
+              <td class="px-3 py-2 text-center font-bold ${isAtm ? 'bg-amber-500/25 text-amber-200' : 'bg-slate-800/60 text-white'}">${s.strike}${isAtm ? ' ★' : ''}</td>
+              <td class="px-3 py-2 text-left text-slate-300">${s.peLtp.toFixed(2)}</td>
+              <td class="px-3 py-2 text-left ${s.peChg >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${formatOi(s.peChg)}</td>
+              <td class="px-3 py-2 text-left relative">
+                <div class="absolute inset-y-1 left-0 bg-emerald-500/15 rounded-r" style="width:${pePct}%"></div>
+                <span class="relative text-slate-200">${formatOiUnsigned(s.peOi)}</span>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      function renderArchiveTab() {
+        const dates = getDatesForSymbol(state.symbol);
+        document.getElementById('archiveSymbolBadge').textContent = state.symbol;
+        const unitLabel = getUnitSuffix();
+
+        const orderedAsc = [...dates].reverse();
+        const diffSeries = orderedAsc.map((d) => {
+          const day = state.store[state.symbol][d];
+          const last = day.intervals[day.intervals.length - 1];
+          return scaleOi(last.oiDiff);
+        });
+
+        const ctx = document.getElementById('archiveChart').getContext('2d');
+        if (charts.archive) charts.archive.destroy();
+        charts.archive = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: orderedAsc,
+            datasets: [{
+              label: `Closing Net OI Diff (${unitLabel})`,
+              data: diffSeries,
+              borderRadius: 6,
+              backgroundColor: diffSeries.map((v) => (v >= 0 ? 'rgba(16, 185, 129, 0.8)' : 'rgba(244, 63, 94, 0.8)'))
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { ticks: { color: '#94a3b8', font: { size: 11 } }, grid: { display: false } },
+              y: { ticks: { color: '#94a3b8', font: { size: 11 }, callback: (v) => `${v}${unitLabel}` }, grid: { color: 'rgba(51, 65, 85, 0.3)' } }
+            }
+          }
+        });
+
+        const tbody = document.getElementById('archiveTableBody');
+        tbody.innerHTML = dates.map((d) => {
+          const day = state.store[state.symbol][d];
+          const last = day.intervals[day.intervals.length - 1];
+          const sig = classifySignal(last.oiDiff, 0);
+          const isSelected = d === state.date;
+          return `
+            <tr class="${isSelected ? 'bg-sky-500/10' : 'hover:bg-slate-800/45'} transition">
+              <td class="px-4 py-2.5 font-semibold text-white">${d}</td>
+              <td class="px-4 py-2.5 text-right text-slate-200">${last.spot.toFixed(2)}</td>
+              <td class="px-4 py-2.5 text-right text-rose-300">${formatOi(last.ceChg)}</td>
+              <td class="px-4 py-2.5 text-right text-emerald-300">${formatOi(last.peChg)}</td>
+              <td class="px-4 py-2.5 text-right font-semibold ${last.oiDiff >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${formatOi(last.oiDiff)}</td>
+              <td class="px-4 py-2.5 text-right text-sky-300">${last.pcr.toFixed(2)}</td>
+              <td class="px-4 py-2.5 text-right text-amber-300">${day.maxPain || '--'}</td>
+              <td class="px-4 py-2.5 text-center">
+                <span class="inline-block rounded px-2 py-0.5 text-[10px] font-sans font-semibold border ${sig.cls}">${sig.label}</span>
+              </td>
+              <td class="px-4 py-2.5 text-right">
+                <button type="button" data-open-date="${d}" class="open-date-btn rounded-md bg-sky-500/20 hover:bg-sky-500/35 border border-sky-500/40 px-2.5 py-1 text-[11px] font-sans font-semibold text-sky-300 transition">
+                  View 5m
+                </button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      function renderLast4DaysSection() {
+        const allDates = getDatesForSymbol(state.symbol); // newest first: [today, d-1, d-2, d-3, d-4]
+        const prev4Dates = allDates.length > 1 ? allDates.slice(1, 5) : allDates.slice(0, 4);
+        const chartDatesDesc = allDates.slice(0, 5);
+        const chartDatesAsc = [...chartDatesDesc].reverse();
+        const unitLabel = getUnitSuffix();
+
+        document.getElementById('last4SymbolBadge').textContent = `${state.symbol} · ${prev4Dates.length} Prior Days`;
+
+        // Render Datewise Comparison Chart
+        const ctx = document.getElementById('last4DaysChart').getContext('2d');
+        if (charts.last4Days) charts.last4Days.destroy();
+
+        if (state.last4Mode === 'bars') {
+          const ceSeries = chartDatesAsc.map((d) => {
+            const ivs = state.store[state.symbol][d].intervals;
+            return scaleOi(ivs[ivs.length - 1].ceChg);
+          });
+          const peSeries = chartDatesAsc.map((d) => {
+            const ivs = state.store[state.symbol][d].intervals;
+            return scaleOi(ivs[ivs.length - 1].peChg);
+          });
+          const diffSeries = chartDatesAsc.map((d) => {
+            const ivs = state.store[state.symbol][d].intervals;
+            return scaleOi(ivs[ivs.length - 1].oiDiff);
+          });
+
+          charts.last4Days = new Chart(ctx, {
+            type: 'bar',
+            data: {
+              labels: chartDatesAsc.map((d, idx) => (idx === chartDatesAsc.length - 1 ? `${d} (Latest)` : d)),
+              datasets: [
+                { label: `Put OI Chg (${unitLabel})`, data: peSeries, backgroundColor: 'rgba(16, 185, 129, 0.75)', borderRadius: 4 },
+                { label: `Call OI Chg (${unitLabel})`, data: ceSeries, backgroundColor: 'rgba(244, 63, 94, 0.75)', borderRadius: 4 },
+                { label: `Net OI Diff (${unitLabel})`, data: diffSeries, backgroundColor: 'rgba(56, 189, 248, 0.9)', borderRadius: 4 }
+              ]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              interaction: { mode: 'index', intersect: false },
+              plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
+              scales: {
+                x: { ticks: { color: '#94a3b8', font: { size: 11 } }, grid: { display: false } },
+                y: { ticks: { color: '#94a3b8', font: { size: 11 }, callback: (v) => `${v}${unitLabel}` }, grid: { color: 'rgba(51, 65, 85, 0.3)' } }
+              }
+            }
+          });
+        } else {
+          // Intraday OI Diff curve overlay across the last 4 days + latest
+          const palette = ['#94a3b8', '#a78bfa', '#f59e0b', '#fb7185', '#10b981'];
+          let longestLabels = [];
+          chartDatesAsc.forEach((d) => {
+            const ivs = state.store[state.symbol][d].intervals;
+            if (ivs.length > longestLabels.length) longestLabels = ivs.map((x) => x.time);
+          });
+
+          const datasets = chartDatesAsc.map((d, idx) => {
+            const ivs = state.store[state.symbol][d].intervals;
+            const byTime = {};
+            ivs.forEach((x) => { byTime[x.time] = scaleOi(x.oiDiff); });
+            const isLatest = idx === chartDatesAsc.length - 1;
+            return {
+              label: isLatest ? `${d} (Latest)` : d,
+              data: longestLabels.map((t) => (t in byTime ? byTime[t] : null)),
+              borderColor: palette[idx % palette.length],
+              borderWidth: isLatest ? 2.6 : 1.6,
+              borderDash: isLatest ? [] : [4, 2],
+              pointRadius: 0,
+              tension: 0.25,
+              spanGaps: true
+            };
+          });
+
+          charts.last4Days = new Chart(ctx, {
+            type: 'line',
+            data: { labels: longestLabels, datasets },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              interaction: { mode: 'index', intersect: false },
+              plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
+              scales: {
+                x: { ticks: { color: '#94a3b8', maxTicksLimit: 10, font: { size: 10 } }, grid: { color: 'rgba(51, 65, 85, 0.2)' } },
+                y: { ticks: { color: '#94a3b8', font: { size: 11 }, callback: (v) => `${v}${unitLabel}` }, grid: { color: 'rgba(51, 65, 85, 0.3)' } }
+              }
+            }
+          });
+        }
+
+        // Render Last 4 Days Datewise Cards
+        const grid = document.getElementById('last4CardsGrid');
+        grid.innerHTML = prev4Dates.map((d) => {
+          const dayObj = state.store[state.symbol][d];
+          const last = dayObj.intervals[dayObj.intervals.length - 1];
+          const spotDiff = last.spot - dayObj.openSpot;
+          const spotPct = dayObj.openSpot ? (spotDiff / dayObj.openSpot) * 100 : 0;
+          const sig = classifySignal(last.oiDiff, 0);
+          const isSelected = d === state.date;
+          return `
+            <button type="button" data-last4-date="${d}" class="last4-card text-left rounded-xl p-3.5 border transition ${isSelected ? 'border-sky-500 bg-sky-500/10' : 'border-slate-800 bg-slate-900/70 hover:border-slate-600 hover:bg-slate-800/60'}">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-mono-num font-bold text-white">${d}</span>
+                <span class="rounded px-1.5 py-0.5 text-[10px] font-semibold border ${sig.cls}">${sig.label}</span>
+              </div>
+              <div class="mt-2 flex items-baseline justify-between font-mono-num">
+                <span class="text-sm font-bold text-slate-100">${last.spot.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                <span class="text-[11px] ${spotDiff >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${spotPct >= 0 ? '+' : ''}${spotPct.toFixed(2)}%</span>
+              </div>
+              <div class="mt-2 pt-2 border-t border-slate-800/80 space-y-1 text-[11px] font-mono-num">
+                <div class="flex justify-between">
+                  <span class="text-slate-400">Net OI Diff</span>
+                  <span class="font-semibold ${last.oiDiff >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${formatOi(last.oiDiff)}</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-slate-400">CE / PE Chg</span>
+                  <span><span class="text-rose-300">${formatOi(last.ceChg)}</span> / <span class="text-emerald-300">${formatOi(last.peChg)}</span></span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-slate-400">PCR / Max Pain</span>
+                  <span class="text-sky-300">${last.pcr.toFixed(2)} <span class="text-slate-500">·</span> <span class="text-amber-300">${dayObj.maxPain || '--'}</span></span>
+                </div>
+              </div>
+            </button>
+          `;
+        }).join('');
+      }
+
+      function renderAll(autoSpeak = false) {
+        const day = getCurrentDay();
+        if (!day) return;
+        renderKpis(day);
+        if (state.activeTab === 'intraday') {
+          renderSignalBanner(day, autoSpeak);
+          renderIntradayCharts(day);
+          renderLast4DaysSection();
+          renderIntradayTable(day);
+        } else if (state.activeTab === 'strikes') {
+          renderStrikesTab(day);
+        } else {
+          renderArchiveTab();
+        }
+      }
+
+      function switchTab(tabName) {
+        state.activeTab = tabName;
+        ['intraday', 'strikes', 'archive'].forEach((t) => {
+          const panelId = t === 'intraday' ? 'panelIntraday' : t === 'strikes' ? 'panelStrikes' : 'panelArchive';
+          document.getElementById(panelId).classList.toggle('hidden', t !== tabName);
+        });
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          const active = btn.dataset.tab === tabName;
+          btn.className = active
+            ? 'tab-btn rounded-lg px-3.5 py-2 text-xs sm:text-sm font-semibold transition bg-sky-500/20 text-sky-300 border border-sky-500/40'
+            : 'tab-btn rounded-lg px-3.5 py-2 text-xs sm:text-sm font-semibold transition text-slate-400 hover:text-white hover:bg-slate-800/80 border border-transparent';
+        });
+        renderAll();
+      }
+
+      function renderSnippet(key) {
+        state.activeSnippet = key;
+        const snip = SNIPPETS[key];
+        document.getElementById('snippetFilename').textContent = snip.filename;
+        document.getElementById('snippetCode').textContent = snip.code;
+        document.querySelectorAll('.snip-btn').forEach((btn) => {
+          const active = btn.dataset.snippet === key;
+          btn.className = active
+            ? 'snip-btn rounded-md px-2.5 py-1 font-medium bg-sky-500/25 text-sky-300'
+            : 'snip-btn rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-white';
+        });
+      }
+
+      function updateSourceModalButtons(src) {
+        document.querySelectorAll('.src-btn').forEach((btn) => {
+          const active = btn.dataset.source === src;
+          btn.className = active
+            ? 'src-btn text-left rounded-xl p-3 border border-sky-500/60 bg-sky-500/15 transition'
+            : 'src-btn text-left rounded-xl p-3 border border-slate-700 bg-slate-900/70 hover:border-slate-600 transition';
+        });
+        document.getElementById('githubConfigBox').classList.toggle('hidden', src !== 'github');
+        document.getElementById('customConfigBox').classList.toggle('hidden', src !== 'custom');
+      }
+
+      // ============================================================
+      // 7. EXPORT & IMPORT HANDLERS
+      // ============================================================
+      function downloadFile(filename, content, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      function exportCsv() {
+        const day = getCurrentDay();
+        if (!day) return;
+        const header = 'Date,Time_IST,Symbol,Spot,Call_OI,Put_OI,Call_OI_Chg,Put_OI_Chg,OI_Diff_PE_Minus_CE,PCR';
+        const lines = day.intervals.map((r) => [
+          day.date, r.time, day.symbol, r.spot, r.ceOi, r.peOi, r.ceChg, r.peChg, r.oiDiff, r.pcr
+        ].join(','));
+        downloadFile(`${day.symbol}_${day.date}_${state.intervalMins}min_OI.csv`, [header, ...lines].join('\n'), 'text/csv');
+        showToast(`Exported ${day.symbol}_${day.date}_${state.intervalMins}min_OI.csv`, 'success');
+      }
+
+      function exportJson() {
+        const day = getCurrentDay();
+        if (!day) return;
+        downloadFile(`${day.symbol}_${day.date}.json`, JSON.stringify(day, null, 2), 'application/json');
+        showToast(`Exported ${day.symbol}_${day.date}.json`, 'success');
+      }
+
+      function copyToClipboard(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => {
+            showToast('Copied code to clipboard!', 'success');
+          }).catch(() => fallbackCopy(text));
+        } else {
+          fallbackCopy(text);
+        }
+      }
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('Copied code to clipboard!', 'success');
+        } catch (e) {
+          showToast('Select and copy the snippet manually.', 'info');
+        }
+        ta.remove();
+      }
+
+      // ============================================================
+      // 8. EVENT LISTENERS & INITIALIZATION
+      // ============================================================
+      function bindEvents() {
+        document.getElementById('symbolSelect').addEventListener('change', (e) => {
+          state.symbol = e.target.value;
+          const dates = getDatesForSymbol(state.symbol);
+          if (!dates.includes(state.date)) state.date = dates[0];
+          state.expiry = SYMBOLS[state.symbol].expiries[0];
+          populateDateSelect();
+          populateExpirySelect();
+          if (state.dataSource === 'github') {
+            fetchGithubData(true);
+          } else {
+            renderAll();
+          }
+        });
+
+        document.getElementById('dateSelect').addEventListener('change', (e) => {
+          state.date = e.target.value;
+          state.viewStart = null;
+          state.viewEnd = null;
+          renderAll();
+        });
+
+        document.getElementById('expirySelect').addEventListener('change', (e) => {
+          state.expiry = e.target.value;
+          const day = getCurrentDay();
+          if (day) day.expiry = state.expiry;
+          renderAll();
+        });
+
+        document.getElementById('prevDateBtn').addEventListener('click', () => {
+          const dates = getDatesForSymbol(state.symbol);
+          const idx = dates.indexOf(state.date);
+          if (idx < dates.length - 1) {
+            state.date = dates[idx + 1];
+            populateDateSelect();
+            renderAll();
+          } else {
+            showToast('Already on the earliest stored trading date.', 'info');
+          }
+        });
+
+        document.getElementById('nextDateBtn').addEventListener('click', () => {
+          const dates = getDatesForSymbol(state.symbol);
+          const idx = dates.indexOf(state.date);
+          if (idx > 0) {
+            state.date = dates[idx - 1];
+            populateDateSelect();
+            renderAll();
+          } else {
+            showToast('Already on the latest trading date.', 'info');
+          }
+        });
+
+        document.querySelectorAll('.intv-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const nextIntv = Number(btn.dataset.interval);
+            if (nextIntv === state.intervalMins) return;
+            state.intervalMins = nextIntv;
+            document.querySelectorAll('.intv-btn').forEach((b) => {
+              const active = Number(b.dataset.interval) === state.intervalMins;
+              b.className = active
+                ? 'intv-btn rounded-md px-2 py-1 font-mono-num font-semibold bg-sky-500/25 text-sky-300 transition'
+                : 'intv-btn rounded-md px-2 py-1 font-mono-num font-semibold text-slate-400 hover:text-white transition';
+            });
+            initDemoStore(true);
+            toggleLiveEngine(state.isLive);
+            renderAll();
+            showToast(`Switched live tracking interval to ${state.intervalMins} min.`, 'info');
+          });
+        });
+
+        document.getElementById('toggleLiveBtn').addEventListener('click', () => {
+          toggleLiveEngine();
+        });
+
+        document.getElementById('step5mBtn').addEventListener('click', () => {
+          if (state.dataSource === 'github') {
+            fetchGithubData(false);
+          } else if (state.dataSource === 'custom') {
+            fetchCustomEndpoint();
+          } else {
+            const latest = getDatesForSymbol(state.symbol)[0];
+            if (state.date !== latest) {
+              state.date = latest;
+              populateDateSelect();
+            }
+            appendSimulated5mTick();
+          }
+        });
+
+        document.getElementById('unitToggleBtn').addEventListener('click', (e) => {
+          state.unitMode = state.unitMode === 'K' ? 'L' : state.unitMode === 'L' ? 'Cr' : 'K';
+          e.currentTarget.textContent = state.unitMode === 'K'
+            ? 'Units: Thousands (K)'
+            : state.unitMode === 'L'
+            ? 'Units: Lakhs (L)'
+            : 'Units: Crores (Cr)';
+          renderAll();
+        });
+
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+        });
+
+        document.querySelectorAll('.win-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.timeWindow = btn.dataset.window;
+            document.querySelectorAll('.win-btn').forEach((b) => {
+              const active = b.dataset.window === state.timeWindow;
+              b.className = active
+                ? 'win-btn rounded-md px-2.5 py-1 font-medium bg-slate-700 text-white transition'
+                : 'win-btn rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-white transition';
+            });
+            const day = getCurrentDay();
+            if (day && day.intervals.length > 1) {
+              const maxIdx = day.intervals.length - 1;
+              if (state.timeWindow === 'all') {
+                applySyncedViewport(0, maxIdx);
+              } else {
+                const hours = state.timeWindow === '24' ? 2 : 1;
+                const bars = Math.ceil((hours * 60) / state.intervalMins);
+                applySyncedViewport(Math.max(0, maxIdx - bars), maxIdx);
+              }
+            }
+          });
+        });
+
+        document.getElementById('zoomInBtn').addEventListener('click', () => zoomViewport(0.7, 0.5));
+        document.getElementById('zoomOutBtn').addEventListener('click', () => zoomViewport(1.4, 0.5));
+        document.getElementById('zoomResetBtn').addEventListener('click', () => {
+          state.timeWindow = 'all';
+          const day = getCurrentDay();
+          if (day) applySyncedViewport(0, day.intervals.length - 1);
+        });
+
+        document.getElementById('chartPanSlider').addEventListener('input', (e) => {
+          const day = getCurrentDay();
+          if (!day || day.intervals.length < 2) return;
+          const { start, end } = getViewportBounds(day.intervals.length);
+          const span = end - start;
+          const nextStart = Number(e.target.value);
+          applySyncedViewport(nextStart, nextStart + span);
+        });
+
+        ['oiDiffChart', 'cePeChart', 'pcrChart'].forEach(attachTradingViewInteractions);
+
+        document.querySelectorAll('.mode-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.chartMode = btn.dataset.chartmode;
+            document.querySelectorAll('.mode-btn').forEach((b) => {
+              const active = b.dataset.chartmode === state.chartMode;
+              b.className = active
+                ? 'mode-btn rounded-md px-2.5 py-1 font-medium bg-sky-500/25 text-sky-300 transition'
+                : 'mode-btn rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-white transition';
+            });
+            renderAll();
+          });
+        });
+
+        document.getElementById('showSpotToggle').addEventListener('change', (e) => {
+          state.showSpot = e.target.checked;
+          renderAll();
+        });
+
+        document.getElementById('showLabelsToggle').addEventListener('change', (e) => {
+          state.showLabels = e.target.checked;
+          if (charts.oiDiff) charts.oiDiff.update('none');
+        });
+
+        document.getElementById('showSignalsToggle').addEventListener('change', (e) => {
+          state.showSignals = e.target.checked;
+          if (charts.oiDiff) charts.oiDiff.update('none');
+        });
+
+        document.getElementById('showRegimesToggle').addEventListener('change', (e) => {
+          state.showRegimes = e.target.checked;
+          if (charts.oiDiff) charts.oiDiff.update('none');
+        });
+
+        document.getElementById('voiceToggleBtn').addEventListener('click', () => {
+          state.voiceEnabled = !state.voiceEnabled;
+          const lbl = document.getElementById('voiceToggleLabel');
+          const icon = document.getElementById('voiceToggleIcon');
+          lbl.textContent = state.voiceEnabled ? 'Voice Alerts: ON' : 'Voice Alerts: OFF';
+          icon.setAttribute('data-lucide', state.voiceEnabled ? 'volume-2' : 'volume-x');
+          icon.className = state.voiceEnabled ? 'h-3.5 w-3.5 text-emerald-400' : 'h-3.5 w-3.5 text-slate-400';
+          if (window.lucide) window.lucide.createIcons();
+          if (state.voiceEnabled) {
+            speakText('Voice alerts enabled for Strong Buy and Strong Sell signals.');
+            showToast('Voice alerts enabled.', 'success');
+          } else {
+            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+            showToast('Voice alerts muted.', 'info');
+          }
+        });
+
+        document.getElementById('speakNowBtn').addEventListener('click', () => {
+          const day = getCurrentDay();
+          if (!day) return;
+          const { latest } = getCurrentSignalSummary(day);
+          speakText(latest.speech);
+          showToast(`Speaking: ${latest.type} (${latest.time} IST)`, 'info');
+        });
+
+        document.querySelectorAll('.strike-metric-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.strikeMetric = btn.dataset.strikemetric;
+            document.querySelectorAll('.strike-metric-btn').forEach((b) => {
+              const active = b.dataset.strikemetric === state.strikeMetric;
+              b.className = active
+                ? 'strike-metric-btn rounded-md px-2.5 py-1 font-medium bg-sky-500/25 text-sky-300 transition'
+                : 'strike-metric-btn rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-white transition';
+            });
+            renderAll();
+          });
+        });
+
+        document.getElementById('strikeRangeSelect').addEventListener('change', (e) => {
+          state.strikeRange = Number(e.target.value);
+          renderAll();
+        });
+
+        document.querySelectorAll('.last4-mode-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.last4Mode = btn.dataset.last4mode;
+            document.querySelectorAll('.last4-mode-btn').forEach((b) => {
+              const active = b.dataset.last4mode === state.last4Mode;
+              b.className = active
+                ? 'last4-mode-btn rounded-md px-2.5 py-1 font-medium bg-sky-500/25 text-sky-300 transition'
+                : 'last4-mode-btn rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-white transition';
+            });
+            renderLast4DaysSection();
+          });
+        });
+
+        document.getElementById('last4CardsGrid').addEventListener('click', (e) => {
+          const card = e.target.closest('.last4-card');
+          if (!card) return;
+          state.date = card.dataset.last4Date;
+          populateDateSelect();
+          renderAll();
+          showToast(`Loaded ${state.symbol} intraday OI for ${state.date}.`, 'info');
+        });
+
+        document.getElementById('archiveTableBody').addEventListener('click', (e) => {
+          const btn = e.target.closest('.open-date-btn');
+          if (!btn) return;
+          state.date = btn.dataset.openDate;
+          populateDateSelect();
+          switchTab('intraday');
+        });
+
+        document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
+        document.getElementById('exportJsonBtn').addEventListener('click', exportJson);
+
+        // Setup Modal
+        const modal = document.getElementById('setupModal');
+        document.getElementById('openSetupBtn').addEventListener('click', () => {
+          modal.classList.remove('hidden');
+          modal.classList.add('flex');
+          updateSourceModalButtons(state.dataSource);
+        });
+        document.getElementById('closeSetupBtn').addEventListener('click', () => {
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+        });
+        modal.addEventListener('click', (e) => {
+          if (e.target === modal) {
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+          }
+        });
+
+        document.querySelectorAll('.src-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const src = btn.dataset.source;
+            updateSourceModalButtons(src);
+            if (src === 'demo') {
+              state.dataSource = 'demo';
+              toggleLiveEngine(true);
+              showToast('Switched to Demo Live Mode.', 'info');
+            }
+          });
+        });
+
+        document.getElementById('syncGithubBtn').addEventListener('click', () => {
+          state.githubBase = document.getElementById('ghBaseInput').value.trim() || './data';
+          try { localStorage.setItem('nse_oi_gh_base', state.githubBase); } catch (e) {}
+          fetchGithubData(false);
+        });
+
+        document.getElementById('syncCustomBtn').addEventListener('click', () => {
+          state.customUrl = document.getElementById('customUrlInput').value.trim();
+          fetchCustomEndpoint();
+        });
+
+        document.getElementById('importJsonInput').addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              const parsed = JSON.parse(reader.result);
+              if (!parsed || !Array.isArray(parsed.intervals) || parsed.intervals.length === 0) {
+                throw new Error('Missing intervals array');
+              }
+              const sym = parsed.symbol && SYMBOLS[parsed.symbol] ? parsed.symbol : state.symbol;
+              const dt = parsed.date || getRecentTradingDates(1)[0];
+              if (!state.store[sym]) state.store[sym] = {};
+              state.store[sym][dt] = parsed;
+              state.symbol = sym;
+              state.date = dt;
+              document.getElementById('symbolSelect').value = sym;
+              populateDateSelect();
+              renderAll();
+              showToast(`Imported ${sym} (${dt}) with ${parsed.intervals.length} intervals.`, 'success');
+            } catch (err) {
+              showToast(`Invalid JSON file: ${err.message}`, 'error');
+            }
+          };
+          reader.readAsText(file);
+          e.target.value = '';
+        });
+
+        document.querySelectorAll('.snip-btn').forEach((btn) => {
+          btn.addEventListener('click', () => renderSnippet(btn.dataset.snippet));
+        });
+
+        document.getElementById('copySnippetBtn').addEventListener('click', () => {
+          copyToClipboard(SNIPPETS[state.activeSnippet].code);
+        });
+      }
+
+      function init() {
+        try {
+          const savedBase = localStorage.getItem('nse_oi_gh_base');
+          if (savedBase) {
+            state.githubBase = savedBase;
+            document.getElementById('ghBaseInput').value = savedBase;
+          }
+        } catch (e) {}
+
+        initDemoStore();
+        populateDateSelect();
+        populateExpirySelect();
+        renderSnippet('python');
+        bindEvents();
+        renderAll();
+        toggleLiveEngine(true);
+
+        // Auto-detect GitHub Pages hosting and attempt silent sync from ./data/manifest.json
+        if (window.location.hostname && window.location.hostname.endsWith('github.io')) {
+          fetchGithubData(true);
+        }
+
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      window.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
+</body>
+</html>
