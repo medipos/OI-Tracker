@@ -91,8 +91,15 @@ def fetch_symbol(session, symbol, date_str, time_str):
             "strikes": [],
         }
 
+    filtered = payload.get("filtered", {})
+    f_ce_oi = int((filtered.get("CE") or {}).get("totOI", 0))
+    f_pe_oi = int((filtered.get("PE") or {}).get("totOI", 0))
+    if f_ce_oi > 0 and f_pe_oi > 0:
+        tot_ce_oi, tot_pe_oi = f_ce_oi, f_pe_oi
+
     pcr = round(tot_pe_oi / tot_ce_oi, 2) if tot_ce_oi > 0 else 1.0
-    oi_diff = tot_pe_chg - tot_ce_chg
+    oi_diff = tot_pe_oi - tot_ce_oi
+    chg_oi_diff = tot_pe_chg - tot_ce_chg
     entry = {
         "time": time_str,
         "spot": round(spot, 2),
@@ -101,6 +108,8 @@ def fetch_symbol(session, symbol, date_str, time_str):
         "ceChg": tot_ce_chg,
         "peChg": tot_pe_chg,
         "oiDiff": oi_diff,
+        "chgOiDiff": chg_oi_diff,
+        "diffK": round(oi_diff / 1000.0, 2),
         "pcr": pcr,
     }
 
