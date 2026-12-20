@@ -1,5 +1,5 @@
 requests>=2.31.0
-xlwings>=0.31.0
+xlwings>=0.31.0; sys_platform == "win32" or sys_platform == "darwin"
 openpyxl>=3.1.2
 pyxlsb>=1.0.10
 pandas>=2.2.0
