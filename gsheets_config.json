@@ -1,0 +1,7 @@
+{
+  "enabled": true,
+  "credentials_file": "google_credentials.json",
+  "spreadsheet_url": "",
+  "monthly_spreadsheets": {},
+  "notes": "1) Download your Google Cloud Service Account JSON key into this folder as google_credentials.json. 2) Create a blank Google Sheet in your Drive, Share it with the Service Account client_email as Editor, and paste the Sheet URL into spreadsheet_url (or per-month key like '2026_12')."
+}

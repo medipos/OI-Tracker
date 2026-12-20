@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.oi_updater.lock
+google_credentials.json
+*.xlsx
+~$*.xlsx
+*.csv
+live_oi_walls.json
+nse_bhav_cache.json
+daily_archive/
+.venv/
